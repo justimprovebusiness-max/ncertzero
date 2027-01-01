@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ncertzero-private-ai-v13.11-profile-prices';
+const CACHE_NAME = 'ncertzero-private-ai-v13.12-voicefix';
 const ASSETS = [
   "./",
   "./index.html",

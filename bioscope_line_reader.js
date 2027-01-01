@@ -1800,8 +1800,70 @@
       .replace(/`([^`]+)`/g, '$1')
       .replace(/[*`#~]/g, '')
       .replace(/^\s*[-•]\s+/gm, '')
+      // Emoji / pictographs / dingbats: several Android TTS engines stall or
+      // error out on these instead of skipping them.
+      .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, ' ')
       .replace(/\s+/g, ' ')
       .trim();
+  }
+
+  // Final TTS-only sanitizer: keep letters (Latin + Devanagari), digits and
+  // sentence punctuation; turn brackets/quotes/symbols into pauses or spaces.
+  // Symbols like [ ] { } < > = + / \\ ^ _ | can make some engines stop mid-line.
+  function sanitizeForTts(raw) {
+    return String(raw || '')
+      .replace(/https?:\/\/\S+/gi, ' ')
+      .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, ' ')
+      .replace(/[\[\]{}<>]/g, ', ')
+      .replace(/["“”«»]/g, ' ')
+      .replace(/[=+\\^_|~`#$@%*]/g, ' ')
+      .replace(/\s*([,;:])\s*/g, '$1 ')
+      .replace(/(,\s*){2,}/g, ', ')
+      .replace(/\s+/g, ' ')
+      .replace(/^[,;:\s]+/, '')
+      .trim();
+  }
+
+  // Split into short utterances (max ~120 chars). Long single utterances are
+  // the #1 cause of "voice stops in the middle" on Android Chrome / Google
+  // TTS (the ~15s cut-off); short chunks also mean one bad chunk can be
+  // retried/skipped without losing the whole line or explanation.
+  function chunkSpeechText(raw, maxLen) {
+    const limit = maxLen || 120;
+    const text = sanitizeForTts(raw);
+    if (!text) return [];
+    if (text.length <= limit) return [text];
+    const pieces = [];
+    // Sentence-ish pieces first, then clause pieces, then word wrap.
+    const sentences = text.split(/(?<=[.!?।])\s+/).filter(Boolean);
+    const pushWrapped = (str) => {
+      let rest = str.trim();
+      while (rest.length > limit) {
+        let cut = rest.lastIndexOf(' ', limit);
+        if (cut < limit * 0.45) cut = limit;
+        pieces.push(rest.slice(0, cut).trim());
+        rest = rest.slice(cut).trim();
+      }
+      if (rest) pieces.push(rest);
+    };
+    sentences.forEach((sentence) => {
+      if (sentence.length <= limit) { pieces.push(sentence.trim()); return; }
+      const clauses = sentence.split(/(?<=[,;:])\s+/).filter(Boolean);
+      let buf = '';
+      clauses.forEach((clause) => {
+        if (clause.length > limit) {
+          if (buf) { pieces.push(buf.trim()); buf = ''; }
+          pushWrapped(clause);
+        } else if ((buf + ' ' + clause).trim().length <= limit) {
+          buf = (buf + ' ' + clause).trim();
+        } else {
+          if (buf) pieces.push(buf.trim());
+          buf = clause;
+        }
+      });
+      if (buf) pieces.push(buf.trim());
+    });
+    return pieces.filter(Boolean);
   }
 
   // v11.8 — Hinglish -> Devanagari Speech Converter (for native hi-IN Female pronunciation)
@@ -1952,7 +2014,7 @@
     s = s.replace(/\bRNA\b/g, 'R N A');
     s = s.replace(/[—–]+/g, ', ').replace(/[|•]/g, ', ').replace(/\s+,/g, ',').replace(/,\s*,+/g, ',');
     s = s.replace(/\s+/g, ' ').trim();
-    return s;
+    return sanitizeForTts(s);
   }
 
   // Helper: wrap raw 24kHz 16-bit mono PCM (from Gemini TTS) into a playable WAV Blob URL
@@ -2406,6 +2468,10 @@
     paused: false,
     _activeUtterance: null,
     _keepAliveTimer: null,
+    _restartCurrentChunk: null,
+    _settleCurrent: null,
+    _pausedMidChunk: false,
+    _hiHintShown: false,
     runToken: 0,
     init() {
       if (!('speechSynthesis' in window)) return;
@@ -2425,13 +2491,18 @@
       const list = this.getAvailableVoices();
       if (!list.length) return null;
       const cfg = getAiVoiceConfig();
+      const exact = (langPrefix || 'en-IN').toLowerCase();
+      const base = exact.slice(0, 2);
       const wantedName = role === 'female' ? cfg.offlineFemaleVoice : (role === 'male' ? cfg.offlineMaleVoice : 'auto');
       if (wantedName && wantedName !== 'auto') {
         const direct = list.find((v) => v && (v.voiceURI === wantedName || v.name === wantedName));
-        if (direct) return direct;
+        // A saved English voice must not read the Hindi explanation (and vice
+        // versa) — that mismatch is a classic silent/garbled explainer cause.
+        // Only honour the saved pick when its language matches, or when no
+        // voice for the needed language exists at all.
+        const hasLangVoice = list.some((v) => v && v.lang && v.lang.toLowerCase().startsWith(base));
+        if (direct && (!hasLangVoice || (direct.lang || '').toLowerCase().startsWith(base))) return direct;
       }
-      const exact = (langPrefix || 'en-IN').toLowerCase();
-      const base = exact.slice(0, 2);
       const maleRe = /en-in-x-end|en-in-x-ene|hi-in-x-hid|hi-in-x-hie|hi-in-x-cfn|prabhat|rishi|ravi|madhur|hemant|male|david|mark|daniel|guy|andrew|george|james/;
       const femaleRe = /en-in-x-ena|en-in-x-enc|en-in-x-ahp|hi-in-x-hia|hi-in-x-hic|neerja|heera|swara|lekha|veena|kalpana|female|zira|samantha|aria|jenny|sonia|google हिन्दी/;
       const pool = list.filter((v) => v && v.lang && v.lang.toLowerCase().startsWith(base));
@@ -2459,9 +2530,31 @@
         .sort((a, b) => b.score - a.score);
       return scored.length ? scored[0].v : null;
     },
+    // Voices load asynchronously on Android; picking before they arrive
+    // gives a null/wrong voice and silent first lines. Wait (bounded).
+    waitForVoices(timeoutMs) {
+      if (!('speechSynthesis' in window)) return Promise.resolve([]);
+      if (this.getAvailableVoices().length) return Promise.resolve(this.voices);
+      return new Promise((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          try { window.speechSynthesis.removeEventListener('voiceschanged', onChange); } catch (_) {}
+          resolve(this.getAvailableVoices());
+        };
+        const onChange = () => { if (this.getAvailableVoices().length) finish(); };
+        try { window.speechSynthesis.addEventListener('voiceschanged', onChange); } catch (_) {}
+        try { window.speechSynthesis.getVoices(); } catch (_) {}
+        setTimeout(finish, timeoutMs || 1500);
+      });
+    },
     pause() {
       if (!this.playing || this.paused) return;
       this.paused = true;
+      try {
+        this._pausedMidChunk = Boolean(window.speechSynthesis.speaking || window.speechSynthesis.pending || this.audioEl);
+      } catch (_) { this._pausedMidChunk = Boolean(this.audioEl); }
       try { window.speechSynthesis.pause(); } catch (_) {}
       if (this.audioEl) { try { this.audioEl.pause(); } catch (_) {} }
     },
@@ -2470,11 +2563,28 @@
       this.paused = false;
       try { window.speechSynthesis.resume(); } catch (_) {}
       if (this.audioEl) { const p = this.audioEl.play(); if (p && p.catch) p.catch(() => {}); }
+      // Android bug: pause() often never resumes — engine reports not
+      // speaking and onend never fires, so the line looks dead. If nothing
+      // is actually speaking shortly after resume, restart the chunk fresh.
+      if (this._pausedMidChunk && !this.audioEl) {
+        setTimeout(() => {
+          if (!this.playing || this.paused || this.audioEl) return;
+          let speaking = false;
+          try { speaking = window.speechSynthesis.speaking || window.speechSynthesis.pending; } catch (_) {}
+          if (!speaking && this._restartCurrentChunk) this._restartCurrentChunk();
+        }, 700);
+      }
+      this._pausedMidChunk = false;
     },
     stop() {
       this.playing = false;
       this.paused = false;
+      this._pausedMidChunk = false;
       this.runToken += 1;
+      // Settle any in-flight speak promise immediately instead of leaving
+      // the caller (and auto-advance) hanging on a cancelled utterance.
+      if (this._settleCurrent) { const settle = this._settleCurrent; this._settleCurrent = null; try { settle(false); } catch (_) {} }
+      this._restartCurrentChunk = null;
       if (this._keepAliveTimer) {
         clearInterval(this._keepAliveTimer);
         this._keepAliveTimer = null;
@@ -2490,13 +2600,14 @@
       return new Promise((resolve) => {
         if (!this.playing || token !== this.runToken) return resolve(false);
         let settled = false, started = false;
+        const a = new Audio();
         const done = (ok) => {
           if (settled) return;
           settled = true;
+          clearInterval(wd);
           if (this.audioEl === a) this.audioEl = null;
           resolve(ok);
         };
-        const a = new Audio();
         a.preload = 'auto';
         a.src = url;
         a.playbackRate = Math.max(0.75, Math.min(1.75, rate || 1.0));
@@ -2506,9 +2617,9 @@
         const startPlay = () => {
           if (started || settled || !this.playing || token !== this.runToken) return;
           started = true;
-          const p = a.play();
-          if (p && typeof p.catch === 'function') {
-            p.catch(() => { lastVoiceBadge = 'Autoplay Blocked'; done(false); });
+          const pr = a.play();
+          if (pr && typeof pr.catch === 'function') {
+            pr.catch(() => { lastVoiceBadge = 'Autoplay Blocked'; done(false); });
           }
         };
         if (a.readyState >= 2) { startPlay(); }
@@ -2516,163 +2627,192 @@
           a.addEventListener('canplay', startPlay, { once: true });
           setTimeout(() => { if (!started && !settled && this.playing && token === this.runToken) startPlay(); }, 650);
         }
+        // Stall watchdog: neural clip that loads but never plays / freezes
+        // mid-way must fall back to device voice, not hang the reader.
+        let lastTime = -1, stalledMs = 0, waitedMs = 0;
+        const wd = setInterval(() => {
+          if (settled) { clearInterval(wd); return; }
+          if (!this.playing || token !== this.runToken) { done(false); return; }
+          if (this.paused) return;
+          waitedMs += 500;
+          const dur = (a.duration && isFinite(a.duration)) ? a.duration : 0;
+          const limitMs = dur ? (dur / a.playbackRate) * 1000 + 9000 : 45000;
+          if (started && a.currentTime === lastTime) stalledMs += 500; else stalledMs = 0;
+          lastTime = a.currentTime;
+          if (stalledMs > 8000 || waitedMs > limitMs) {
+            try { a.pause(); } catch (_) {}
+            done(false);
+          }
+        }, 500);
       });
     },
     speakUtterance(text, langPref, rate, token, role) {
       return new Promise((resolve) => {
         if (!this.playing || token !== this.runToken || !('speechSynthesis' in window)) return resolve(false);
-        const raw = (text || '').replace(/\s+/g, ' ').trim();
-        if (!raw) return resolve(false);
-
-        // Only split genuinely long paragraphs (>260 chars) at sentence boundaries so single NCERT lines never stop mid-sentence
-        const chunks = [];
-        if (raw.length <= 260) {
-          chunks.push(raw);
-        } else {
-          const sentences = raw.split(/(?<=[.!?।;])\s+/).filter(Boolean);
-          let buf = '';
-          sentences.forEach((s) => {
-            if ((buf + ' ' + s).trim().length <= 240) {
-              buf = (buf + ' ' + s).trim();
-            } else {
-              if (buf) chunks.push(buf);
-              if (s.length <= 240) {
-                buf = s;
-              } else {
-                const sub = s.match(/.{1,220}(?:,\s|\s)|.{1,220}/g) || [s];
-                sub.forEach((x) => { if (x.trim()) chunks.push(x.trim()); });
-                buf = '';
-              }
-            }
-          });
-          if (buf) chunks.push(buf);
-        }
-
+        const chunks = chunkSpeechText(text, 120);
+        if (!chunks.length) return resolve(false);
+        const raw = chunks.join(' ');
         const hasDevanagari = /[\u0900-\u097F]/.test(raw);
         const effectiveLang = hasDevanagari ? 'hi-IN' : (langPref || 'en-IN');
-        const malePicked = this.pickVoice('en-IN', 'male');
-        const v = role === 'female'
-          ? (this.pickVoice(effectiveLang, 'female', malePicked ? malePicked.name : null) || this.pickVoice('en-IN', 'female', malePicked ? malePicked.name : null))
-          : (this.pickVoice(effectiveLang, 'male') || this.pickVoice((effectiveLang || 'en').slice(0, 2), 'male'));
-        const sameVoiceFallback = role === 'female' && v && malePicked && v.name === malePicked.name;
-        const basePitch = role === 'female' ? (sameVoiceFallback ? 1.12 : 1.03) : 1.0;
         const baseRate = Math.max(0.8, Math.min(1.5, (rate || 1.0) * (role === 'female' ? 1.02 : 1.0)));
 
         let idx = 0;
-        let retried = false;
+        let attempt = 0;          // 0 = first try, 1 = the one retry
+        let seq = 0;              // invalidates stale utterance callbacks
         let settled = false;
+        let anySpoken = false;
+        let voice = null;
+        let basePitch = role === 'female' ? 1.03 : 1.0;
 
         const clearKeepAlive = () => {
-          if (this._keepAliveTimer) {
-            clearInterval(this._keepAliveTimer);
-            this._keepAliveTimer = null;
-          }
+          if (this._keepAliveTimer) { clearInterval(this._keepAliveTimer); this._keepAliveTimer = null; }
         };
-
         const finish = (ok) => {
           if (settled) return;
           settled = true;
           clearKeepAlive();
+          if (this._settleCurrent === finish) this._settleCurrent = null;
+          this._restartCurrentChunk = null;
           this._activeUtterance = null;
           resolve(ok);
         };
+        this._settleCurrent = finish;
 
-        const speakNext = () => {
-          if (settled || !this.playing || token !== this.runToken) return finish(false);
-          if (idx >= chunks.length) return finish(true);
+        const advance = () => {
+          idx += 1;
+          attempt = 0;
+          if (idx >= chunks.length) return finish(anySpoken);
+          setTimeout(() => speakChunk(), 90);
+        };
 
+        const speakChunk = () => {
+          if (settled) return;
+          if (!this.playing || token !== this.runToken) return finish(false);
+          if (idx >= chunks.length) return finish(anySpoken);
           const seg = chunks[idx];
+          const mySeq = ++seq;
           const u = new SpeechSynthesisUtterance(seg);
-          // Hold strong reference so Android Chrome never garbage-collects the utterance mid-line
+          // Hold strong reference so Android Chrome never GCs it mid-line.
           this._activeUtterance = u;
-          if (v) u.voice = v;
-          u.lang = (v && v.lang) || effectiveLang || 'en-IN';
+          if (voice) u.voice = voice;
+          // Keep the requested language even when the picked voice reports a
+          // different one, and when no voice exists at all: engines then use
+          // their default voice for that language instead of failing silent.
+          u.lang = effectiveLang;
           u.rate = baseRate;
           u.pitch = basePitch;
 
-          // Chrome 15-second keepalive watchdog (only while actively speaking)
-          clearKeepAlive();
-          this._keepAliveTimer = setInterval(() => {
-            if (!this.playing || token !== this.runToken) { clearKeepAlive(); return; }
-            try {
-              if (!this.paused && window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
-                window.speechSynthesis.pause();
-                window.speechSynthesis.resume();
-              }
-            } catch (_) {}
-          }, 9500);
-
           let chunkDone = false;
-          u.onend = () => {
-            if (chunkDone || settled) return;
+          let started = false;
+          let elapsedMs = 0;
+          let sinceResumeMs = 0;
+          const estMs = Math.min(30000, Math.max(8000, (seg.length / (10 * baseRate)) * 1000 + 5000));
+
+          const failChunk = () => {
+            if (chunkDone || settled || mySeq !== seq) return;
             chunkDone = true;
-            clearKeepAlive();
+            clearInterval(wd);
             if (!this.playing || token !== this.runToken) return finish(false);
-            idx += 1;
-            retried = false;
-            setTimeout(speakNext, 110);
+            if (attempt < 1) {
+              // One retry with a FRESH utterance after cancel+settle. The old
+              // code either killed the whole line on 'canceled/interrupted'
+              // or silently skipped the chunk — both read as "voice stopped
+              // in the middle / explainer did not read".
+              attempt += 1;
+              seq += 1;
+              try { window.speechSynthesis.cancel(); } catch (_) {}
+              setTimeout(() => speakChunk(), 280);
+            } else {
+              advance(); // skip only this chunk, keep the rest of the line
+            }
+          };
+
+          u.onstart = () => { if (mySeq === seq) started = true; };
+          u.onboundary = () => { if (mySeq === seq) { started = true; elapsedMs = Math.min(elapsedMs, estMs - 4000); } };
+          u.onend = () => {
+            if (chunkDone || settled || mySeq !== seq) return;
+            chunkDone = true;
+            clearInterval(wd);
+            anySpoken = true;
+            if (!this.playing || token !== this.runToken) return finish(false);
+            advance();
           };
           u.onerror = (ev) => {
-            if (chunkDone || settled) return;
-            chunkDone = true;
-            clearKeepAlive();
+            if (chunkDone || settled || mySeq !== seq) return;
             if (!this.playing || token !== this.runToken) return finish(false);
-            const errCode = ev && ev.error ? ev.error : '';
-            if (errCode === 'canceled' || errCode === 'interrupted') return finish(false);
-            if (!retried) {
-              retried = true;
-              try { window.speechSynthesis.cancel(); } catch (_) {}
-              setTimeout(speakNext, 180);
-            } else {
-              idx += 1;
-              retried = false;
-              setTimeout(speakNext, 120);
-            }
+            // 'canceled'/'interrupted' here usually means the engine dropped
+            // the utterance (or our own cancel raced it), not that the user
+            // stopped — retry/skip the chunk instead of aborting everything.
+            failChunk();
+          };
+
+          // Restart hook for the Android pause-never-resumes bug (see resume()).
+          this._restartCurrentChunk = () => {
+            if (settled || chunkDone || mySeq !== seq) return;
+            chunkDone = true;
+            clearInterval(wd);
+            seq += 1;
+            attempt = 0;
+            try { window.speechSynthesis.cancel(); } catch (_) {}
+            setTimeout(() => speakChunk(), 220);
           };
 
           try {
             window.speechSynthesis.speak(u);
           } catch (_) {
-            finish(false);
+            failChunk();
             return;
           }
-          // Watchdog: some Android TTS engines never fire onend. Estimate duration
-          // and move on rather than leaving the reader stuck on one line forever.
-          const estMs = Math.min(60000, Math.max(9000, (seg.length / (13 * baseRate)) * 1000 + 7000));
-          let waited = 0;
+
+          // Watchdog + keepalive. NOTE: never pause()+resume() as keepalive —
+          // on Android that pause is exactly what wedges the engine. resume()
+          // alone is a no-op when healthy and unwedges the ~15s Chrome stall.
           const wd = setInterval(() => {
-            if (chunkDone || settled || !this.playing || token !== this.runToken) { clearInterval(wd); return; }
-            if (this.paused) return;
-            waited += 1000;
-            let speaking = false;
-            try { speaking = window.speechSynthesis.speaking || window.speechSynthesis.pending; } catch (_) {}
-            if ((waited > 2500 && !speaking) || waited > estMs) {
-              clearInterval(wd);
-              if (!chunkDone && !settled) {
-                chunkDone = true;
-                clearKeepAlive();
-                idx += 1;
-                retried = false;
-                setTimeout(speakNext, 120);
-              }
+            if (chunkDone || settled || mySeq !== seq) { clearInterval(wd); return; }
+            if (!this.playing || token !== this.runToken) { clearInterval(wd); finish(false); return; }
+            if (this.paused) return; // user pause freezes all timers
+            elapsedMs += 500;
+            sinceResumeMs += 500;
+            let speaking = false, enginePaused = false;
+            try {
+              speaking = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+              enginePaused = window.speechSynthesis.paused;
+            } catch (_) {}
+            if (speaking) started = true;
+            if (enginePaused || sinceResumeMs >= 4000) {
+              sinceResumeMs = 0;
+              try { window.speechSynthesis.resume(); } catch (_) {}
             }
-          }, 1000);
+            if (!started && elapsedMs > 3000 && !speaking) { failChunk(); return; }
+            if (elapsedMs > estMs) { failChunk(); }
+          }, 500);
         };
 
-        // Settle buffer after any prior cancel() so Android TTS never drops the utterance;
-        // also wait a beat for the async voice list if it has not loaded yet.
-        if (!this.getAvailableVoices().length && 'speechSynthesis' in window) {
-          let tries = 0;
-          const waitVoices = () => {
-            tries += 1;
-            if (settled || !this.playing || token !== this.runToken) return;
-            if (this.getAvailableVoices().length || tries > 8) { setTimeout(speakNext, 60); return; }
-            setTimeout(waitVoices, 120);
-          };
-          setTimeout(waitVoices, 110);
-        } else {
-          setTimeout(speakNext, 160);
-        }
+        // Wait for the async voice list BEFORE picking a voice (old code
+        // picked first, then waited — so the pick was null/wrong), then a
+        // short settle after any prior cancel() so Android does not drop
+        // the first utterance.
+        this.waitForVoices(1500).then(() => {
+          if (settled || !this.playing || token !== this.runToken) return finish(false);
+          const malePicked = this.pickVoice('en-IN', 'male');
+          voice = role === 'female'
+            ? (this.pickVoice(effectiveLang, 'female', malePicked ? malePicked.name : null) || this.pickVoice('en-IN', 'female', malePicked ? malePicked.name : null))
+            : (this.pickVoice(effectiveLang, 'male') || this.pickVoice((effectiveLang || 'en').slice(0, 2), 'male'));
+          if (role === 'female' && voice && malePicked && voice.name === malePicked.name) basePitch = 1.12;
+          if (effectiveLang === 'hi-IN') {
+            const hasHindiVoice = this.getAvailableVoices().some((v) => v && v.lang && v.lang.toLowerCase().startsWith('hi'));
+            if (!hasHindiVoice && !this._hiHintShown) {
+              this._hiHintShown = true;
+              lastVoiceBadge = 'Hindi voice nahi mili — phone Settings > Text-to-speech me Hindi voice download karo';
+              const tag = document.getElementById('lbl-phase-tag');
+              if (tag) tag.textContent = `ZERO EXPLAIN · ${lastVoiceBadge}`;
+            }
+            // No Hindi voice: still speak with lang=hi-IN + best available
+            // voice rather than staying silent.
+            if (!voice) voice = this.getAvailableVoices()[0] || null;
+          }
+          setTimeout(() => speakChunk(), 140);
+        });
       });
     },
     async speakSmart(text, isHindi, rate, token, role, clipMeta) {
@@ -2700,32 +2840,35 @@
       const token = this.runToken;
       const spokenEng = cleanForSpeech(engText, false);
       if (onPhase) onPhase('reading');
+      // Explanation fetch runs in parallel, but is time-capped below: a slow
+      // API loop must never look like "explainer does not read at all".
       const hinTextPromise = Promise.resolve(typeof getHinText === 'function' ? getHinText() : getHinText)
         .then((t) => hinglishToDevanagariForSpeech(cleanForSpeech(t || '', true)))
         .catch(() => '');
       lastVoiceBadge = 'Built-in Auto';
-      const engSpoken = await this.speakSmart(spokenEng, false, this.speed, token, 'male', clipMeta);
-      if (!this.playing || token !== this.runToken) return;
-      if (!engSpoken) {
-        this.stop();
-        state.phase = 'idle';
-        renderModal();
-        return;
+      if (spokenEng) {
+        // Even if the NCERT line fails after chunk retries, still explain —
+        // old code stopped here, so one dropped utterance killed the line.
+        await this.speakSmart(spokenEng, false, this.speed, token, 'male', clipMeta);
+        if (!this.playing || token !== this.runToken) return;
       }
-      const latestHin = await hinTextPromise;
-      if (!latestHin) {
-        if (onDone && this.playing && token === this.runToken) onDone();
-        return;
+      let latestHin = '';
+      try {
+        latestHin = await Promise.race([
+          hinTextPromise,
+          new Promise((r) => setTimeout(() => r(''), 5000)),
+        ]);
+      } catch (_) { latestHin = ''; }
+      if (!this.playing || token !== this.runToken) return;
+      if (!latestHin || !sanitizeForTts(latestHin)) {
+        // Guaranteed fallback: explainer always says something useful.
+        latestHin = 'ध्यान दो, इस line का हर keyword NEET के लिए बहुत ज़रूरी है। exact wording याद रखो, exam में यहीं से statement बनता है।';
       }
       if (onPhase) onPhase('explaining');
-      const hinSpoken = await this.speakSmart(latestHin, true, Math.min(1.4, this.speed * 1.03), token, 'female', clipMeta);
+      await this.speakSmart(latestHin, true, Math.min(1.4, this.speed * 1.03), token, 'female', clipMeta);
       if (!this.playing || token !== this.runToken) return;
-      if (!hinSpoken) {
-        this.stop();
-        state.phase = 'idle';
-        renderModal();
-        return;
-      }
+      // Auto-advance after explanation finishes OR fails after retries —
+      // never leave the reader stuck because one utterance dropped.
       if (onDone && this.playing && token === this.runToken) onDone();
     }
   };
