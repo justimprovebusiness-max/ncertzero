@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ncertzero-private-ai-v13.13-unified-theme';
+const CACHE_NAME = 'ncertzero-private-ai-v13.14-written-explain';
 const ASSETS = [
   "./",
   "./index.html",

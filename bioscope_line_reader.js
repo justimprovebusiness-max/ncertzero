@@ -1240,6 +1240,20 @@
     try { localStorage.setItem(API_TOGGLE_KEY, on ? '1' : '0'); } catch (_) {}
   }
 
+  // Explanation model (Om's decision): WRITTEN Hinglish explanation card is
+  // the main thing — always shown, never auto-spoken by default (Hindi TTS
+  // language/voice problems made the spoken explainer unreliable). Student
+  // can tap the speaker on the card to hear it, or turn this toggle ON to
+  // get the old auto-speak behaviour. Default OFF.
+  const EXPLAIN_VOICE_AUTO_KEY = 'nz_explain_voice_auto_v1';
+  function isExplainVoiceAuto() {
+    try { return localStorage.getItem(EXPLAIN_VOICE_AUTO_KEY) === '1'; } catch (_) { return false; }
+  }
+  function setExplainVoiceAuto(on) {
+    try { localStorage.setItem(EXPLAIN_VOICE_AUTO_KEY, on ? '1' : '0'); } catch (_) {}
+  }
+  const EXPLAIN_FALLBACK_TEXT = 'ध्यान दो: इस line का हर keyword NEET के लिए बहुत ज़रूरी है। Exact NCERT wording याद रखो — exam में यहीं से statement बनता है।';
+
   function getGeminiKey() {
     if (!isApiEnabled()) return '';
     try {
@@ -2123,7 +2137,7 @@
         elevenlabsKey: vc.elevenlabsKey || '',
         elevenlabsVoiceId: vc.elevenlabsVoiceId || '',
         openaiKey: vc.openaiKey || '',
-        openaiVoice: vc.openaiVoice || 'nova',
+        openaiVoice: vc.openaiVoice || 'onyx', // male reading voice by default
         geminiFemale: vc.geminiFemale || 'Aoede',
         sarvamFemale: vc.sarvamFemale || 'ishita',
         sarvamSpeaker: vc.sarvamSpeaker || 'shubh',
@@ -2545,30 +2559,54 @@
       const exact = (langPrefix || 'en-IN').toLowerCase();
       const base = exact.slice(0, 2);
       const wantedName = role === 'female' ? cfg.offlineFemaleVoice : (role === 'male' ? cfg.offlineMaleVoice : 'auto');
+      const maleNameRe = /en-in-x-end|en-in-x-ene|hi-in-x-hid|hi-in-x-hie|hi-in-x-cfn|prabhat|rishi|ravi|madhur|hemant|\bmale\b|david|mark|daniel|guy|andrew|george|james/;
+      const femaleNameRe = /en-in-x-ena|en-in-x-enc|en-in-x-ahp|hi-in-x-hia|hi-in-x-hic|neerja|heera|swara|lekha|veena|kalpana|\bfemale\b|zira|samantha|aria|jenny|sonia|google हिन्दी/;
       if (wantedName && wantedName !== 'auto') {
         const direct = list.find((v) => v && (v.voiceURI === wantedName || v.name === wantedName));
+        // Reading voice must be MALE: a stale saved female-named pick (from
+        // the old duo setup) is ignored for the male role so the NCERT line
+        // never comes out in a female voice by accident.
+        if (direct && role === 'male' && femaleNameRe.test(((direct.name || '') + ' ' + (direct.voiceURI || '')).toLowerCase()) && !maleNameRe.test(((direct.name || '') + ' ' + (direct.voiceURI || '')).toLowerCase())) {
+          // fall through to auto male pick below
+        } else
         // A saved English voice must not read the Hindi explanation (and vice
         // versa) — that mismatch is a classic silent/garbled explainer cause.
         // Only honour the saved pick when its language matches, or when no
         // voice for the needed language exists at all.
-        const hasLangVoice = list.some((v) => v && v.lang && v.lang.toLowerCase().startsWith(base));
-        if (direct && (!hasLangVoice || (direct.lang || '').toLowerCase().startsWith(base))) return direct;
+        {
+          const hasLangVoice = list.some((v) => v && v.lang && v.lang.toLowerCase().startsWith(base));
+          if (direct && (!hasLangVoice || (direct.lang || '').toLowerCase().startsWith(base))) return direct;
+        }
       }
-      const maleRe = /en-in-x-end|en-in-x-ene|hi-in-x-hid|hi-in-x-hie|hi-in-x-cfn|prabhat|rishi|ravi|madhur|hemant|male|david|mark|daniel|guy|andrew|george|james/;
-      const femaleRe = /en-in-x-ena|en-in-x-enc|en-in-x-ahp|hi-in-x-hia|hi-in-x-hic|neerja|heera|swara|lekha|veena|kalpana|female|zira|samantha|aria|jenny|sonia|google हिन्दी/;
+      const maleRe = maleNameRe;
+      const femaleRe = femaleNameRe;
+      // For the male reader, search ALL English voices (not only en-IN) so
+      // the tier order below can work: en-IN male > en-IN any > en male >
+      // en any. For Hindi explanation, Hindi voices first as before.
       const pool = list.filter((v) => v && v.lang && v.lang.toLowerCase().startsWith(base));
-      const candidates = pool.length ? pool : list.filter((v) => v && v.lang && (v.lang.toLowerCase().startsWith('en') || v.lang.toLowerCase().startsWith('hi')));
+      const candidates = (role === 'male' && base === 'en')
+        ? list.filter((v) => v && v.lang && v.lang.toLowerCase().startsWith('en'))
+        : (pool.length ? pool : list.filter((v) => v && v.lang && (v.lang.toLowerCase().startsWith('en') || v.lang.toLowerCase().startsWith('hi'))));
       const scored = candidates
         .map((v) => {
           const lang = (v.lang || '').toLowerCase();
           const name = ((v.name || '') + ' ' + (v.voiceURI || '')).toLowerCase();
           let score = 0;
-          if (lang === exact || lang.replace('_', '-') === exact) score += 55;
+          const isExactLang = lang === exact || lang.replace('_', '-') === exact;
+          if (isExactLang) score += 55;
           if (/google|natural|neural|wavenet|chirp|swara|madhur|neerja|prabhat|heera|kalpana|network/.test(name)) score += 35;
           if (/india|hindi|हिन्दी|en-in|hi-in/.test(name)) score += 18;
           if (role === 'male') {
-            if (maleRe.test(name)) score += 45;
-            if (femaleRe.test(name)) score -= 28;
+            // Hard tiers (quality bonuses above can never cross a tier):
+            // en-IN male > en-IN any > en male > en any. A female-named
+            // voice only wins if literally nothing else exists.
+            const isMale = maleRe.test(name);
+            const isFemale = femaleRe.test(name) && !isMale;
+            if (isExactLang && isMale) score += 1000;
+            else if (isExactLang && !isFemale) score += 700;
+            else if (!isExactLang && isMale) score += 400;
+            else if (!isExactLang && !isFemale) score += 100;
+            if (isFemale) score -= 300;
           } else if (role === 'female') {
             if (femaleRe.test(name)) score += 45;
             if (maleRe.test(name)) score -= 28;
@@ -2705,7 +2743,7 @@
         const raw = chunks.join(' ');
         const hasDevanagari = /[\u0900-\u097F]/.test(raw);
         const effectiveLang = hasDevanagari ? 'hi-IN' : (langPref || 'en-IN');
-        const baseRate = Math.max(0.8, Math.min(1.5, (rate || 1.0) * (role === 'female' ? 1.02 : 1.0)));
+        const baseRate = Math.max(0.8, Math.min(1.5, (rate || 1.0) * (role === 'female' ? 1.02 : 0.98)));
 
         let idx = 0;
         let attempt = 0;          // 0 = first try, 1 = the one retry
@@ -2713,7 +2751,7 @@
         let settled = false;
         let anySpoken = false;
         let voice = null;
-        let basePitch = role === 'female' ? 1.03 : 1.0;
+        let basePitch = role === 'female' ? 1.03 : 0.96; // natural male pitch for NCERT reading
 
         const clearKeepAlive = () => {
           if (this._keepAliveTimer) { clearInterval(this._keepAliveTimer); this._keepAliveTimer = null; }
@@ -2903,6 +2941,24 @@
         await this.speakSmart(spokenEng, false, this.speed, token, 'male', clipMeta);
         if (!this.playing || token !== this.runToken) return;
       }
+      if (!isExplainVoiceAuto()) {
+        // Written-first model (default): explanation is already on screen
+        // as text. Do NOT speak it and do NOT wait for a slow API
+        // explanation — just a short glance pause, then auto-advance.
+        // The written card updates itself if/when the AI text arrives.
+        if (onPhase) onPhase('written');
+        let waited = 0;
+        while (waited < 1200) {
+          if (!this.playing || token !== this.runToken) return;
+          if (!this.paused) waited += 100; // user pause freezes the gap too
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        if (!this.playing || token !== this.runToken) return;
+        if (onDone && this.playing && token === this.runToken) onDone();
+        return;
+      }
+      // Explanation voice auto ON (opt-in): old behaviour — speak the
+      // Hinglish explanation after the line, advance when it finishes.
       let latestHin = '';
       try {
         latestHin = await Promise.race([
@@ -2912,8 +2968,7 @@
       } catch (_) { latestHin = ''; }
       if (!this.playing || token !== this.runToken) return;
       if (!latestHin || !sanitizeForTts(latestHin)) {
-        // Guaranteed fallback: explainer always says something useful.
-        latestHin = 'ध्यान दो, इस line का हर keyword NEET के लिए बहुत ज़रूरी है। exact wording याद रखो, exam में यहीं से statement बनता है।';
+        latestHin = EXPLAIN_FALLBACK_TEXT;
       }
       if (onPhase) onPhase('explaining');
       await this.speakSmart(latestHin, true, Math.min(1.4, this.speed * 1.03), token, 'female', clipMeta);
@@ -2921,6 +2976,20 @@
       // Auto-advance after explanation finishes OR fails after retries —
       // never leave the reader stuck because one utterance dropped.
       if (onDone && this.playing && token === this.runToken) onDone();
+    },
+    // Tap-to-hear: speak ONLY the written explanation (Hindi voice), no
+    // auto-advance. Used by the speaker button on the explanation card.
+    async speakExplanationOnly(hinText, onDone) {
+      this.stop();
+      this.playing = true;
+      const token = this.runToken;
+      const spoken = hinglishToDevanagariForSpeech(cleanForSpeech(hinText || '', true));
+      const text = (spoken && sanitizeForTts(spoken)) ? spoken : EXPLAIN_FALLBACK_TEXT;
+      await this.speakSmart(text, true, Math.min(1.4, this.speed * 1.03), token, 'female', null);
+      if (token !== this.runToken) return;
+      this.playing = false;
+      this.paused = false;
+      if (onDone) onDone();
     }
   };
   speech.init();
@@ -3056,7 +3125,9 @@
     } else if (existingCache) {
       state.liveExplainText = stripMarkdownSymbols(existingCache);
     } else if (hasGemini) {
-      state.liveExplainText = 'Generating NEET explanation...';
+      // Written card must never sit empty/"Generating..." — show the
+      // offline explanation instantly; AI text replaces it when it lands.
+      state.liveExplainText = offlineExplain;
     } else {
       // API off / no key: calm offline explanation, never nag for a key
       state.liveExplainText = offlineExplain;
@@ -3095,7 +3166,7 @@
           const waveHtml = speech.playing
             ? ' <span class="lbl-wave-badge"><span class="lbl-wave-bar"></span><span class="lbl-wave-bar"></span><span class="lbl-wave-bar"></span><span class="lbl-wave-bar"></span><span class="lbl-wave-bar"></span></span>'
             : '';
-          tag.innerHTML = `${escapeHtml((phase === 'reading' ? `NCERT · LINE ${idx + 1}` : 'ZERO EXPLAIN') + (lastVoiceBadge ? ` · ${lastVoiceBadge}` : ''))}${waveHtml}`;
+          tag.innerHTML = `${escapeHtml((phase === 'reading' ? `NCERT · LINE ${idx + 1}` : (phase === 'written' ? `EXPLANATION · LINE ${idx + 1}` : 'ZERO EXPLAIN')) + (lastVoiceBadge && phase !== 'written' ? ` · ${lastVoiceBadge}` : ''))}${waveHtml}`;
         }
       },
       () => {
@@ -3111,6 +3182,31 @@
       },
       clipMeta
     );
+  }
+
+  // Speaker button on the written explanation card: hear it on demand.
+  function speakCurrentExplanation() {
+    if (speech.playing && state.phase === 'explaining') {
+      speech.stop();
+      state.phase = 'idle';
+      renderModal();
+      return;
+    }
+    const { ch, topic } = getActiveContext();
+    if (!topic || !topic.lines.length) return;
+    const idx = state.activeLine;
+    const key = `${ch.id}:${topic.code}:${idx}`;
+    const live = (state.liveExplainKey === key) ? state.liveExplainText : '';
+    const meta = (CURATED_META[topic.code] && CURATED_META[topic.code][idx]) || (topic.meta && topic.meta[idx]);
+    const text = (live && live !== 'Generating NEET explanation...')
+      ? live
+      : (buildOfflineHinglish(topic.lines[idx] || '', meta, topic.code, idx) || EXPLAIN_FALLBACK_TEXT);
+    state.phase = 'explaining';
+    speech.speakExplanationOnly(text, () => {
+      state.phase = 'idle';
+      renderModal();
+    });
+    renderModal(); // after start so button shows ⏹ Roko
   }
 
   function renderWeakTabBody(ch, topic) {
@@ -3322,10 +3418,14 @@
     } catch (_) {}
 
     const curExplainKey = `${ch.id}:${topic.code}:${curLine}`;
-    const validLiveExplain = (state.liveExplainKey === curExplainKey) ? state.liveExplainText : '';
-    const curExplain = validLiveExplain || (state.mode === 'self'
-      ? 'अपनी speed से पढ़ो। जो line समझ न आए, उस पर tap करो — Zero samjha dega!'
-      : buildOfflineHinglish(lines[curLine] || '', (CURATED_META[topic.code] && CURATED_META[topic.code][curLine]) || (topic.meta && topic.meta[curLine]), topic.code, curLine));
+    const validLiveExplain = (state.liveExplainKey === curExplainKey && state.liveExplainText !== 'Generating NEET explanation...')
+      ? state.liveExplainText : '';
+    // Written explanation is the main thing: always the current line's
+    // Hinglish explanation (curated/cache/AI if present, else offline),
+    // in BOTH modes, and never empty.
+    const curExplain = validLiveExplain
+      || buildOfflineHinglish(lines[curLine] || '', (CURATED_META[topic.code] && CURATED_META[topic.code][curLine]) || (topic.meta && topic.meta[curLine]), topic.code, curLine)
+      || EXPLAIN_FALLBACK_TEXT;
 
     const showDock = !locked && state.tab === 'read';
     const waveHtml = speech.playing
@@ -3359,6 +3459,8 @@
           <div class="lbl-set-row"><span>Mode</span><button class="lbl-mode-pill" id="lbl-mode-toggle">${state.mode === 'zero' ? 'With Zero' : 'On my own'}</button></div>
           <div class="lbl-set-row"><span>API (AI voice + explanations)<br><small>${apiOn ? 'On — uses your API key if saved' : 'Off — device voice, fully offline'}</small></span>
             <button class="lbl-switch ${apiOn ? 'on' : ''}" id="lbl-api-toggle" role="switch" aria-checked="${apiOn}" aria-label="API on or off"><span class="lbl-switch-knob"></span></button></div>
+          <div class="lbl-set-row"><span>Explanation voice auto<br><small>${isExplainVoiceAuto() ? 'On — explanation boli bhi jayegi' : 'Off — explanation sirf likhi hui (recommended)'}</small></span>
+            <button class="lbl-switch ${isExplainVoiceAuto() ? 'on' : ''}" id="lbl-explain-voice-toggle" role="switch" aria-checked="${isExplainVoiceAuto()}" aria-label="Explanation voice auto on or off"><span class="lbl-switch-knob"></span></button></div>
           <button class="lbl-big-read-btn" id="lbl-voice-btn" style="width:100%;margin-top:6px;">🎙 Voice &amp; API setup</button>
         </div>
       </div>` : '';
@@ -3395,7 +3497,10 @@
           <div class="lbl-dock-inner">
             ${state.dockCollapsed ? '' : `
             <div class="lbl-bubble">
-              <div class="lbl-bubble-tag" id="lbl-phase-tag">${escapeHtml(state.mode === 'self' ? 'ON MY OWN' : (`NCERT · LINE ${curLine + 1}` + (lastVoiceBadge && speech.playing ? ` · ${lastVoiceBadge}` : '')))}${waveHtml}</div>
+              <div class="lbl-bubble-head">
+                <div class="lbl-bubble-tag" id="lbl-phase-tag">${escapeHtml(state.phase === 'explaining' ? 'ZERO EXPLAIN' : `EXPLANATION · LINE ${curLine + 1}`)}${waveHtml}</div>
+                <button class="lbl-explain-speak" id="lbl-explain-speak" aria-label="${speech.playing && state.phase === 'explaining' ? 'Stop explanation voice' : 'Explanation suno'}" title="Explanation suno">${speech.playing && state.phase === 'explaining' ? '⏹ Roko' : '🔊 Suno'}</button>
+              </div>
               <div id="lbl-explain-txt">${escapeHtml(curExplain)}</div>
             </div>`}
             <div class="lbl-controls">
@@ -3410,7 +3515,7 @@
                   <button class="lbl-play-btn" id="lbl-play" aria-label="Play or Pause">${speech.playing && !speech.paused ? '❚❚' : '▶'}</button>
                   <button class="lbl-ctrl-btn" id="lbl-next" aria-label="Next line">⏭</button>
                 </div>
-                <button class="lbl-ctrl-btn" id="lbl-explain-again">↻ Explain</button>
+                <button class="lbl-ctrl-btn" id="lbl-explain-again">↻ Line</button>
               `}
               <button class="lbl-icon-btn" id="lbl-dock-toggle" aria-label="${state.dockCollapsed ? 'Show explanation' : 'Hide explanation'}" title="${state.dockCollapsed ? 'Show explanation' : 'Hide explanation'}">${state.dockCollapsed ? '▴' : '▾'}</button>
             </div>
@@ -3586,6 +3691,11 @@
       } else if (state.topicIdx + 1 < topics.length) goToPage(state.topicIdx + 1, true);
     });
     modal.querySelector('#lbl-explain-again')?.addEventListener('click', () => playCurrentLine(false));
+    modal.querySelector('#lbl-explain-speak')?.addEventListener('click', () => speakCurrentExplanation());
+    modal.querySelector('#lbl-explain-voice-toggle')?.addEventListener('click', () => {
+      setExplainVoiceAuto(!isExplainVoiceAuto());
+      renderModal();
+    });
     modal.querySelector('#lbl-speed')?.addEventListener('click', () => {
       const speeds = [0.85, 1.0, 1.25, 1.5];
       speech.speed = speeds[(speeds.indexOf(speech.speed) + 1) % speeds.length];
@@ -3717,7 +3827,7 @@
 
         <div style="background:${accentBg};border:1px solid ${accentCol}44;border-radius:12px;padding:9px 12px;margin-bottom:14px;font-size:12px;color:${accentCol};font-weight:600;display:flex;align-items:center;gap:8px;">
           <span style="width:7px;height:7px;border-radius:50%;background:${accentCol};animation:lblDotPulse 2s ease-in-out infinite;"></span>
-          Active: <strong id="nz-v-active-label">${isApiEnabled() ? 'API On' : 'Built-in Auto (Male Reader + Female Explainer)'}</strong>
+          Active: <strong id="nz-v-active-label">${isApiEnabled() ? 'API On' : 'Built-in Auto (Male Reader + Written Explanation)'}</strong>
         </div>
 
         <div style="margin-bottom:12px;padding:12px;border-radius:12px;background:${bgSubtle};border:1px solid ${borderCol};">
@@ -3751,19 +3861,26 @@
             </select>
           </div>
           <div style="margin-bottom:10px;">
-            <label style="display:block;font-size:11px;font-weight:700;color:${textMuted};margin-bottom:4px;">Zero Explainer (Female · Hinglish)</label>
+            <label style="display:block;font-size:11px;font-weight:700;color:${textMuted};margin-bottom:4px;">Explanation Voice (🔊 Suno dabane par · Hinglish)</label>
             <select id="nz-v-off-female" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid ${borderCol};font-size:12px;background:${bgCard};color:${textMain};font-family:inherit;">
               <option value="auto">Auto (Best Female hi-IN · Natural Hindi)</option>
             </select>
           </div>
           <div style="display:flex;gap:6px;margin-bottom:8px;">
             <button id="nz-v-test-m" type="button" style="flex:1;padding:7px 8px;border-radius:8px;border:1px solid ${borderCol};background:${bgCard};color:${textMain};font-size:11.5px;font-weight:700;cursor:pointer;">▶ Test Male</button>
-            <button id="nz-v-test-f" type="button" style="flex:1;padding:7px 8px;border-radius:8px;border:1px solid ${borderCol};background:${bgCard};color:${textMain};font-size:11.5px;font-weight:700;cursor:pointer;">▶ Test Female</button>
+            <button id="nz-v-test-f" type="button" style="flex:1;padding:7px 8px;border-radius:8px;border:1px solid ${borderCol};background:${bgCard};color:${textMain};font-size:11.5px;font-weight:700;cursor:pointer;">▶ Test Explanation</button>
           </div>
           <div style="font-size:10.5px;color:${textMuted};line-height:1.45;">Tip: Best clarity ke liye Tablet Settings → Text-to-speech → Google engine → <b>English (India)</b> voice pack install rakhein.</div>
         </div>
 
-        <button class="lbl-test-voice-btn" id="nz-v-test" style="margin-bottom:12px;">▶ Test Full Duo (Male Read → Female Explain)</button>
+        <div style="margin-bottom:12px;padding:12px;border-radius:12px;background:${bgSubtle};border:1px solid ${borderCol};">
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;font-weight:800;cursor:pointer;">
+            <span>Explanation voice auto<br><small style="font-weight:600;color:${textMuted};">Off (recommended) = explanation sirf likhi hui dikhegi, 🔊 dabane par sunegi. On = har line ke baad boli bhi jayegi.</small></span>
+            <input type="checkbox" id="nz-v-explain-auto" ${isExplainVoiceAuto() ? 'checked' : ''} style="width:22px;height:22px;accent-color:${accentCol};cursor:pointer;flex-shrink:0;" />
+          </label>
+        </div>
+
+        <button class="lbl-test-voice-btn" id="nz-v-test" style="margin-bottom:12px;">▶ Test Male Reader + Explanation Voice</button>
 
         <div style="display:flex;gap:8px;">
           <button id="nz-v-save" style="flex:1;padding:11px;border:none;border-radius:12px;background:${accentCol};color:#052e2b;font-weight:800;font-size:13.5px;cursor:pointer;">Save Voice Setup</button>
@@ -3800,11 +3917,14 @@
     setTimeout(populateOfflineSelects, 250);
     const provSel = ov.querySelector('#nz-v-provider');
     if (provSel) provSel.value = ['gemini', 'sarvam'].includes(vc.provider) ? vc.provider : (vc.geminiKey ? 'gemini' : 'offline');
+    ov.querySelector('#nz-v-explain-auto')?.addEventListener('change', (e) => {
+      setExplainVoiceAuto(Boolean(e.target.checked));
+    });
     ov.querySelector('#nz-v-api-toggle')?.addEventListener('change', (e) => {
       setApiEnabled(Boolean(e.target.checked));
       if (!e.target.checked) speech.stop();
       const lbl = ov.querySelector('#nz-v-active-label');
-      if (lbl) lbl.textContent = e.target.checked ? 'API On' : 'Built-in Auto (Male Reader + Female Explainer)';
+      if (lbl) lbl.textContent = e.target.checked ? 'API On' : 'Built-in Auto (Male Reader + Written Explanation)';
     });
 
     const runOfflineRolePreview = async (role, text) => {
@@ -3829,7 +3949,7 @@
 
     ov.querySelector('#nz-v-test')?.addEventListener('click', async () => {
       const testBtn = ov.querySelector('#nz-v-test');
-      testBtn.textContent = '🔊 Testing Male Reader → Female Explainer...';
+      testBtn.textContent = '🔊 Testing Male Reader + Explanation Voice...';
       testBtn.disabled = true;
       const prevOv = window.__tmpVoiceOverride;
       window.__tmpVoiceOverride = {
@@ -3844,7 +3964,7 @@
       }
       speech.playing = false;
       window.__tmpVoiceOverride = prevOv;
-      testBtn.textContent = '▶ Test Full Duo (Male Read → Female Explain)';
+      testBtn.textContent = '▶ Test Male Reader + Explanation Voice';
       testBtn.disabled = false;
     });
 
@@ -4253,6 +4373,16 @@
         font-size: 12px; font-weight: 800; letter-spacing: 0.05em;
         color: var(--lbl-accent); text-transform: uppercase; margin-bottom: 2px;
       }
+      .lbl-bubble-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+      .lbl-bubble-head .lbl-bubble-tag { margin-bottom: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .lbl-explain-speak {
+        flex-shrink: 0; min-height: 36px; padding: 6px 12px; border-radius: 999px;
+        border: 1px solid var(--lbl-accent); background: var(--lbl-glow);
+        color: var(--lbl-accent); font-size: 12.5px; font-weight: 800;
+        cursor: pointer; font-family: inherit;
+      }
+      .lbl-explain-speak:active { transform: scale(0.96); }
+      #lbl-explain-txt { font-size: 14.5px; line-height: 1.55; font-weight: 550; max-height: 118px; overflow-y: auto; }
       .lbl-controls { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
       .lbl-transport { display: flex; align-items: center; gap: 10px; }
       .lbl-ctrl-btn {
@@ -4348,7 +4478,7 @@
       .lbl-xp-pill{flex-shrink:0;padding:4px 8px;font-size:11.5px}
       .lbl-progress-inner{max-width:760px;margin:6px auto 0;display:flex;gap:3px}
       .lbl-seg{height:3px}
-      .lbl-body{padding:12px 12px 170px}
+      .lbl-body{padding:12px 12px 198px}
       .lbl-dock.collapsed .lbl-dock-inner{padding:8px 10px}
       .lbl-controls{gap:6px;min-width:0}
       .lbl-controls .lbl-ctrl-btn{flex-shrink:0}
@@ -4371,7 +4501,7 @@
         .lbl-topbar{padding:6px 8px 5px}
         .lbl-title{font-size:13.5px}
         .lbl-tab{font-size:11.5px;padding:6px 2px}
-        .lbl-body{padding:10px 10px 165px}
+        .lbl-body{padding:10px 10px 192px}
         .lbl-page-card{padding:16px 14px}
         .lbl-controls .lbl-ctrl-btn{padding:8px 10px}
       }
@@ -4407,7 +4537,7 @@
     });
   }
 
-  window.NCERTZeroLineReader = { open: openReader, getAiVoiceConfig, saveAiVoiceConfig, isApiEnabled, setApiEnabled, getWeakCount: () => weakState.getCount() };
+  window.NCERTZeroLineReader = { open: openReader, getAiVoiceConfig, saveAiVoiceConfig, isApiEnabled, setApiEnabled, isExplainVoiceAuto, setExplainVoiceAuto, getWeakCount: () => weakState.getCount() };
 
   function removeStaleFab() {
     const old = document.getElementById('nz-lbl-fab');
