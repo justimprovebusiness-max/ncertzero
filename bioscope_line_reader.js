@@ -2117,6 +2117,35 @@
   // ============================================================
   // NCERTZero v11.0 — Studio TTS Engine v2 (Multi-Provider)
   // ============================================================
+  // --- Voice gender classification (reader MUST be male) ---
+  // Android Google TTS: en-in-x-ene / en-in-x-end are the male en-IN
+  // variants, en-in-x-ena / en-in-x-enc female. The generic unnamed
+  // "English (India)" / "Google हिन्दी" voice is FEMALE by default on
+  // most phones, so unknown/generic voices are treated as female-risk
+  // for the reader and ranked below ANY explicit male voice.
+  const MALE_VOICE_RE = /en-in-x-ene|en-in-x-end|hi-in-x-hid|hi-in-x-hie|hi-in-x-cfn|en-us-x-iom|en-us-x-iol|en-gb-x-rjs|en-gb-x-gba|\bmale\b|\bravi\b|prabhat|hemant|madhur|\brishi\b|\bdavid\b|\bdaniel\b|\bjames\b|\bgeorge\b|\bguy\b|\bandrew\b|\bmark\b|christopher|\beric\b|\bbrian\b|\bryan\b|\bthomas\b|\balex\b/;
+  const FEMALE_VOICE_RE = /en-in-x-ena|en-in-x-enc|en-in-x-ahp|hi-in-x-hia|hi-in-x-hic|en-us-x-sfg|en-us-x-tpc|\bfemale\b|neerja|heera|swara|lekha|veena|kalpana|\bzira\b|samantha|\baria\b|\bjenny\b|\bsonia\b|\bjoanna\b|\bsalli\b|\bivy\b|\bemma\b|\bamy\b|google हिन्दी/;
+  function voiceGenderOf(v) {
+    if (!v) return 'unknown';
+    const name = ((v.name || '') + ' ' + (v.voiceURI || '')).toLowerCase();
+    const isMale = MALE_VOICE_RE.test(name);
+    const isFemale = FEMALE_VOICE_RE.test(name);
+    if (isMale && !isFemale) return 'male';
+    if (isFemale && !isMale) return 'female';
+    return 'unknown'; // generic/unnamed Google voices land here = female-risk
+  }
+  // Force male neural voices for the NCERT reading role regardless of
+  // what was saved in settings (old duo setup saved female voices).
+  function sanitizeReaderNeuralVoices(cfg) {
+    const out = { ...cfg };
+    const openAiMale = ['onyx', 'echo', 'ash', 'ballad', 'verse'];
+    if (!openAiMale.includes(String(out.openaiVoice || '').toLowerCase())) out.openaiVoice = 'onyx';
+    const sarvamMale = ['shubh', 'aditya', 'rahul', 'rohan', 'amit', 'dev', 'varun', 'manan', 'sumit', 'kabir', 'aayan', 'ashutosh', 'advait', 'anand', 'tarun', 'sunny', 'mani', 'gokul', 'vijay', 'mohit', 'rehan', 'soham'];
+    if (!sarvamMale.includes(String(out.sarvamSpeaker || '').toLowerCase())) out.sarvamSpeaker = 'shubh';
+    out.geminiMale = 'Charon'; // Gemini reading voice is always Charon (male)
+    return out;
+  }
+
   function getAiVoiceConfig() {
     try {
       const vc = JSON.parse(localStorage.getItem(STORAGE_KEY_VOICE) || '{}');
@@ -2148,9 +2177,9 @@
         maxCacheEntries: 150,
       };
       if (typeof window !== 'undefined' && window.__tmpVoiceOverride) {
-        return { ...baseCfg, ...window.__tmpVoiceOverride };
+        return sanitizeReaderNeuralVoices({ ...baseCfg, ...window.__tmpVoiceOverride });
       }
-      return baseCfg;
+      return sanitizeReaderNeuralVoices(baseCfg);
     } catch (_) {
       return { provider: 'offline', voiceEngine: 'offline', apiEnabled: false, audioCdnBase: '', offlineMaleVoice: 'auto', offlineFemaleVoice: 'auto', allowOfflineFallback: true, maxCacheEntries: 150 };
     }
@@ -2319,7 +2348,14 @@
     const dedupKey = `${isHindi ? 'hi' : 'en'}:${normalized}`;
     if (inFlightTts.has(dedupKey)) return inFlightTts.get(dedupKey);
     const job = (async () => {
-      const cdnUrl = await fetchCdnAudioUrl(clipMeta, isHindi);
+      // Reader (English) must be male: pre-generated CDN clips and
+      // ElevenLabs voice IDs have unknown gender here, so never use
+      // them for reading — fall back to the device male voice instead.
+      if (!isHindi && getAiVoiceConfig().provider === 'elevenlabs') {
+        lastVoiceBadge = 'Device male voice';
+        return null;
+      }
+      const cdnUrl = isHindi ? await fetchCdnAudioUrl(clipMeta, isHindi) : null;
       if (cdnUrl) { lastVoiceBadge = 'CDN · ⚡Cached'; return cdnUrl; }
       const cfg = getAiVoiceConfig();
       const engineTag = cfg.provider === 'sarvam' ? 'sv9' : cfg.provider === 'elevenlabs' ? 'el9' : cfg.provider === 'openai' ? 'oa9' : 'gm9';
@@ -2329,7 +2365,7 @@
           ? cfg.elevenlabsVoiceId
           : cfg.provider === 'openai'
             ? cfg.openaiVoice
-            : (isHindi ? (cfg.geminiFemale || 'Aoede') : 'Charon');
+            : (isHindi ? (cfg.geminiFemale || 'Aoede') : (cfg.geminiMale || 'Charon'));
       const langTag = isHindi ? 'hi' : 'en';
       const textHash = String(normalized).slice(0, 80);
 
@@ -2537,6 +2573,28 @@
     _settleCurrent: null,
     _pausedMidChunk: false,
     _hiHintShown: false,
+    _maleHintShown: false,
+    // What the reader will actually speak with — shown in Reading
+    // settings so Om can screenshot the picked voice name.
+    readerVoiceInfo() {
+      const cfg = getAiVoiceConfig();
+      if (isApiEnabled() && cfg.provider && cfg.provider !== 'offline' && cfg.provider !== 'elevenlabs') {
+        const neuralName = cfg.provider === 'sarvam' ? (cfg.sarvamSpeaker || 'shubh')
+          : cfg.provider === 'openai' ? (cfg.openaiVoice || 'onyx')
+          : (cfg.geminiMale || 'Charon');
+        return { name: `${cfg.provider} · ${neuralName}`, gender: 'male', pitch: 0.96, neural: true };
+      }
+      const v = this.pickVoice('en-IN', 'male');
+      if (!v) return { name: 'Phone default voice', gender: 'unknown', pitch: 0.85, neural: false };
+      const gender = voiceGenderOf(v);
+      return {
+        name: v.name || v.voiceURI || 'Phone voice',
+        lang: v.lang || '',
+        gender,
+        pitch: gender === 'male' ? 0.96 : 0.85,
+        neural: false,
+      };
+    },
     runToken: 0,
     init() {
       if (!('speechSynthesis' in window)) return;
@@ -2559,15 +2617,16 @@
       const exact = (langPrefix || 'en-IN').toLowerCase();
       const base = exact.slice(0, 2);
       const wantedName = role === 'female' ? cfg.offlineFemaleVoice : (role === 'male' ? cfg.offlineMaleVoice : 'auto');
-      const maleNameRe = /en-in-x-end|en-in-x-ene|hi-in-x-hid|hi-in-x-hie|hi-in-x-cfn|prabhat|rishi|ravi|madhur|hemant|\bmale\b|david|mark|daniel|guy|andrew|george|james/;
-      const femaleNameRe = /en-in-x-ena|en-in-x-enc|en-in-x-ahp|hi-in-x-hia|hi-in-x-hic|neerja|heera|swara|lekha|veena|kalpana|\bfemale\b|zira|samantha|aria|jenny|sonia|google हिन्दी/;
+      const maleNameRe = MALE_VOICE_RE;
+      const femaleNameRe = FEMALE_VOICE_RE;
       if (wantedName && wantedName !== 'auto') {
         const direct = list.find((v) => v && (v.voiceURI === wantedName || v.name === wantedName));
         // Reading voice must be MALE: a stale saved female-named pick (from
         // the old duo setup) is ignored for the male role so the NCERT line
         // never comes out in a female voice by accident.
-        if (direct && role === 'male' && femaleNameRe.test(((direct.name || '') + ' ' + (direct.voiceURI || '')).toLowerCase()) && !maleNameRe.test(((direct.name || '') + ' ' + (direct.voiceURI || '')).toLowerCase())) {
-          // fall through to auto male pick below
+        if (direct && role === 'male' && voiceGenderOf(direct) !== 'male') {
+          // Saved female OR generic/unnamed (female-risk) pick is ignored
+          // for the reader — fall through to auto male pick below.
         } else
         // A saved English voice must not read the Hindi explanation (and vice
         // versa) — that mismatch is a classic silent/garbled explainer cause.
@@ -2593,20 +2652,25 @@
           const name = ((v.name || '') + ' ' + (v.voiceURI || '')).toLowerCase();
           let score = 0;
           const isExactLang = lang === exact || lang.replace('_', '-') === exact;
-          if (isExactLang) score += 55;
-          if (/google|natural|neural|wavenet|chirp|swara|madhur|neerja|prabhat|heera|kalpana|network/.test(name)) score += 35;
-          if (/india|hindi|हिन्दी|en-in|hi-in/.test(name)) score += 18;
+          if (role !== 'male') {
+            if (isExactLang) score += 55;
+            if (/google|natural|neural|wavenet|chirp|swara|madhur|neerja|prabhat|heera|kalpana|network/.test(name)) score += 35;
+            if (/india|hindi|हिन्दी|en-in|hi-in/.test(name)) score += 18;
+          }
           if (role === 'male') {
-            // Hard tiers (quality bonuses above can never cross a tier):
-            // en-IN male > en-IN any > en male > en any. A female-named
-            // voice only wins if literally nothing else exists.
-            const isMale = maleRe.test(name);
-            const isFemale = femaleRe.test(name) && !isMale;
-            if (isExactLang && isMale) score += 1000;
-            else if (isExactLang && !isFemale) score += 700;
-            else if (!isExactLang && isMale) score += 400;
-            else if (!isExactLang && !isFemale) score += 100;
-            if (isFemale) score -= 300;
+            // Hard tiers, quality bonus capped at +20 so it can never
+            // cross a tier. Generic unnamed Google en-IN ("English
+            // (India)") is female by default on most Android phones, so
+            // unknown ranks BELOW any explicit male, even en-US/en-GB:
+            // en-IN male > en male > en-IN unknown > en unknown > female.
+            const gender = voiceGenderOf(v);
+            if (isExactLang && gender === 'male') score += 1000;
+            else if (!isExactLang && gender === 'male') score += 800;
+            else if (isExactLang && gender === 'unknown') score += 400;
+            else if (!isExactLang && gender === 'unknown') score += 250;
+            else if (gender === 'female') score += 50;
+            if (/google|natural|neural|network/.test(name)) score += 12;
+            if (isExactLang) score += 8;
           } else if (role === 'female') {
             if (femaleRe.test(name)) score += 45;
             if (maleRe.test(name)) score -= 28;
@@ -2784,10 +2848,10 @@
           // Hold strong reference so Android Chrome never GCs it mid-line.
           this._activeUtterance = u;
           if (voice) u.voice = voice;
-          // Keep the requested language even when the picked voice reports a
-          // different one, and when no voice exists at all: engines then use
-          // their default voice for that language instead of failing silent.
-          u.lang = effectiveLang;
+          // Lang MUST match the picked voice: on Android, voice=en-US male
+          // + lang=en-IN makes the engine ignore the voice and use the
+          // en-IN default (female) — a key cause of "male fix not working".
+          u.lang = (voice && voice.lang) ? voice.lang : effectiveLang;
           u.rate = baseRate;
           u.pitch = basePitch;
 
@@ -2888,6 +2952,17 @@
             ? (this.pickVoice(effectiveLang, 'female', malePicked ? malePicked.name : null) || this.pickVoice('en-IN', 'female', malePicked ? malePicked.name : null))
             : (this.pickVoice(effectiveLang, 'male') || this.pickVoice((effectiveLang || 'en').slice(0, 2), 'male'));
           if (role === 'female' && voice && malePicked && voice.name === malePicked.name) basePitch = 1.12;
+          if (role === 'male' && voiceGenderOf(voice) !== 'male') {
+            // No explicit male voice on this phone: pitch the (female-risk)
+            // voice down as a last resort and tell the student once.
+            basePitch = 0.85;
+            if (!this._maleHintShown) {
+              this._maleHintShown = true;
+              lastVoiceBadge = 'Male voice nahi mili — phone Settings > Text-to-speech me male voice download karo';
+              const tag = document.getElementById('lbl-phase-tag');
+              if (tag) tag.textContent = `NCERT · ${lastVoiceBadge}`;
+            }
+          }
           if (effectiveLang === 'hi-IN') {
             const hasHindiVoice = this.getAvailableVoices().some((v) => v && v.lang && v.lang.toLowerCase().startsWith('hi'));
             if (!hasHindiVoice && !this._hiHintShown) {
@@ -3450,6 +3525,7 @@
           </div>
         </div>
       </div>` : '';
+    const readerVoice = speech.readerVoiceInfo();
     const settingsHtml = state.showSettings ? `
       <div class="lbl-sheet-wrap" id="lbl-settings-wrap">
         <div class="lbl-sheet" role="dialog" aria-label="Reading settings">
@@ -3461,6 +3537,7 @@
             <button class="lbl-switch ${apiOn ? 'on' : ''}" id="lbl-api-toggle" role="switch" aria-checked="${apiOn}" aria-label="API on or off"><span class="lbl-switch-knob"></span></button></div>
           <div class="lbl-set-row"><span>Explanation voice auto<br><small>${isExplainVoiceAuto() ? 'On — explanation boli bhi jayegi' : 'Off — explanation sirf likhi hui (recommended)'}</small></span>
             <button class="lbl-switch ${isExplainVoiceAuto() ? 'on' : ''}" id="lbl-explain-voice-toggle" role="switch" aria-checked="${isExplainVoiceAuto()}" aria-label="Explanation voice auto on or off"><span class="lbl-switch-knob"></span></button></div>
+          <div class="lbl-set-row"><span>Reader voice<br><small>${escapeHtml(readerVoice.name)}${readerVoice.lang ? ' · ' + escapeHtml(readerVoice.lang) : ''} · ${readerVoice.gender === 'male' ? 'male ✓' : 'male voice nahi mili — phone Settings &gt; Text-to-speech me male voice download karo'}</small></span></div>
           <button class="lbl-big-read-btn" id="lbl-voice-btn" style="width:100%;margin-top:6px;">🎙 Voice &amp; API setup</button>
         </div>
       </div>` : '';
