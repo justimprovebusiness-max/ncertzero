@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <script id="nz-unified-theme">
 (function () {
   'use strict';
@@ -94,6 +94,19 @@ input,select,textarea{color:var(--nz-p1-text,#1c2420)}
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>NCERTZero</title>
+  <meta name="description" content="72 NCERT chapters for NEET: Biology, Chemistry &amp; Physics atlases with 348 diagrams, interactive 3D labs, mindmaps, formulas and PYQs. Works offline after first load." />
+  <link rel="canonical" href="https://justimprovebusiness-max.github.io/ncertzero/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="NCERTZero" />
+  <meta property="og:title" content="NCERTZero — BioScope, ChemScope &amp; PhyScope" />
+  <meta property="og:description" content="72 NCERT chapters for NEET: Biology, Chemistry &amp; Physics atlases with 348 diagrams, interactive 3D labs, mindmaps, formulas and PYQs. Works offline after first load." />
+  <meta property="og:url" content="https://justimprovebusiness-max.github.io/ncertzero/" />
+  <meta property="og:image" content="https://justimprovebusiness-max.github.io/ncertzero/icons/icon_512.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="NCERTZero — BioScope, ChemScope &amp; PhyScope" />
+  <meta name="twitter:description" content="72 NCERT chapters for NEET: Biology, Chemistry &amp; Physics atlases with 348 diagrams, interactive 3D labs, mindmaps, formulas and PYQs. Works offline after first load." />
+  <meta name="twitter:image" content="https://justimprovebusiness-max.github.io/ncertzero/icons/icon_512.png" />
+  <link rel="apple-touch-icon" href="icons/icon_atlas.jpg" />
   <link rel="icon" type="image/jpeg" href="icons/icon_atlas.jpg" />
   <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -782,6 +795,33 @@ html.dark .bg-\[\#0B1120\],html.dark .bg-\[\#090E1A\]{background-color:var(--nz-
 html.dark .bg-\[\#0F172A\]{background-color:var(--nz-p1-surface)!important}
 html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
 </style>
+  <style id="nz-interface-fixes">
+    /* Min readable text: gaps not covered by the Phase-1 override
+       (11.5px utility, custom rem classes, inline font-size styles) */
+    .text-\[11\.5px\]{font-size:12px!important;line-height:1.35!important}
+    .nz-eyebrow,.nz-cd-chip,.nz-stat-label,.nz-mastery-tag,.nz-section-title,
+    .nz-card-sub,.nz-card-badge,.nz-card .pro-lock-pill,.nz-card-tag,
+    .nz-resume-pill .nz-resume-arrow,.tag,.nz-sd-label{font-size:12px!important;line-height:1.35}
+    [style*="font-size:9px"],[style*="font-size: 9px"],[style*="font-size:10px"],[style*="font-size: 10px"],
+    [style*="font-size:10.5px"],[style*="font-size: 10.5px"],[style*="font-size:11px"],[style*="font-size: 11px"],
+    [style*="font-size:11.5px"],[style*="font-size: 11.5px"]{font-size:12px!important}
+    /* Tap targets: height already >=40px for button/input/select (Phase-1);
+       extend to links/summary and give icon-sized buttons min-width too */
+    a[href],summary,[role="button"]{min-height:40px}
+    button.w-6,button.w-7,button.w-8,button.h-6,button.h-7,button.h-8,
+    [role="button"].w-6,[role="button"].w-7,[role="button"].w-8{min-width:40px;min-height:40px}
+    input[type="checkbox"],input[type="radio"]{min-height:24px;min-width:24px}
+  </style>
+  <style id="nz-home-compact-hero">
+    /* Subjects first: hero/stats sit below the subject cards, compact */
+    .nz-flagship-hero.nz-hero-compact{padding:18px}
+    .nz-hero-compact .nz-eyebrow-row{margin-bottom:8px}
+    .nz-hero-compact .nz-hero-title{font-size:clamp(1.3rem,3vw,1.7rem)}
+    .nz-hero-compact .nz-hero-sub{margin-top:6px}
+    .nz-hero-compact .nz-stats{margin-top:14px}
+    .nz-hero-compact .nz-stat{padding:10px 8px}
+    .nz-hero-compact .nz-mastery{margin-top:12px;padding:12px 14px}
+  </style>
 </head>
 <body class="flex flex-col h-[100dvh] antialiased">
 
@@ -864,63 +904,6 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
 
       <!-- ==================== VIEW 1: HOME SCREEN ==================== -->
       <section id="view-home" class="nz-view-enter space-y-6">
-        <!-- Executive Studio Hero & Telemetry Overview (Opus 5.6 Flagship Redesign) -->
-        <div class="nz-flagship-hero">
-          <div class="nz-hero-orb nz-hero-orb-1"></div>
-          <div class="nz-hero-orb nz-hero-orb-2"></div>
-
-          <div class="nz-eyebrow-row">
-            <div class="nz-eyebrow">NEET UG 2027 &middot; 72 NCERT Chapters Unified</div>
-            <div class="nz-cd-chip">
-              <span class="nz-cd-dot"></span>
-              <span id="neet-countdown-pill">NEET 2027</span>
-            </div>
-          </div>
-
-          <h1 class="nz-hero-title">
-            Master NCERT with <span class="gradient-text">Zero</span> clutter.
-          </h1>
-          <p class="nz-hero-sub">
-            348 NCERT diagrams, interactive 3D labs, visual mindmaps, formulas, and PYQs synced offline across Biology, Chemistry &amp; Physics.
-          </p>
-
-          <!-- 4 Accent-Capped Telemetry Tiles -->
-          <div class="nz-stats">
-            <div class="nz-stat">
-              <div id="stat-chapters" class="nz-stat-val">0<span class="text-xs font-medium opacity-60">/72</span></div>
-              <div class="nz-stat-label">Chapters</div>
-            </div>
-            <div class="nz-stat">
-              <div id="stat-pyqs" class="nz-stat-val">0</div>
-              <div class="nz-stat-label">Solved</div>
-            </div>
-            <div class="nz-stat">
-              <div id="stat-accuracy" class="nz-stat-val">—</div>
-              <div class="nz-stat-label">Accuracy</div>
-            </div>
-            <div class="nz-stat">
-              <div id="stat-streak" class="nz-stat-val">0d</div>
-              <div class="nz-stat-label">Streak</div>
-            </div>
-          </div>
-
-          <!-- Overall Syllabus Mastery Bar -->
-          <div class="nz-mastery">
-            <div class="nz-mastery-header">
-              <span class="nz-mastery-label">NCERT Syllabus Mastery</span>
-              <span class="nz-mastery-pct"><span id="overall-pct">0%</span> Mastered</span>
-            </div>
-            <div class="nz-mastery-track">
-              <div id="overall-bar" class="nz-mastery-fill" style="width: 0%;"></div>
-            </div>
-            <div class="nz-mastery-meta">
-              <span class="nz-mastery-tag"><span class="dot" style="background:#10b981;"></span>Biology · 32 Ch</span>
-              <span class="nz-mastery-tag"><span class="dot" style="background:#f59e0b;"></span>Chemistry · 20 Ch</span>
-              <span class="nz-mastery-tag"><span class="dot" style="background:#8b5cf6;"></span>Physics · 20 Ch</span>
-            </div>
-          </div>
-        </div>
-
         <!-- Flagship Subject Atlases Grid -->
         <div>
           <div class="nz-section-head">
@@ -1003,6 +986,63 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
                 </div>
               </div>
             </button>
+          </div>
+        </div>
+
+        <!-- Executive Studio Hero & Telemetry Overview (Opus 5.6 Flagship Redesign) -->
+        <div class="nz-flagship-hero nz-hero-compact">
+          <div class="nz-hero-orb nz-hero-orb-1"></div>
+          <div class="nz-hero-orb nz-hero-orb-2"></div>
+
+          <div class="nz-eyebrow-row">
+            <div class="nz-eyebrow">NEET UG 2027 &middot; 72 NCERT Chapters Unified</div>
+            <div class="nz-cd-chip">
+              <span class="nz-cd-dot"></span>
+              <span id="neet-countdown-pill">NEET 2027</span>
+            </div>
+          </div>
+
+          <h1 class="nz-hero-title">
+            Master NCERT with <span class="gradient-text">Zero</span> clutter.
+          </h1>
+          <p class="nz-hero-sub">
+            348 NCERT diagrams, interactive 3D labs, visual mindmaps, formulas, and PYQs synced offline across Biology, Chemistry &amp; Physics.
+          </p>
+
+          <!-- 4 Accent-Capped Telemetry Tiles -->
+          <div class="nz-stats">
+            <div class="nz-stat">
+              <div id="stat-chapters" class="nz-stat-val">0<span class="text-xs font-medium opacity-60">/72</span></div>
+              <div class="nz-stat-label">Chapters</div>
+            </div>
+            <div class="nz-stat">
+              <div id="stat-pyqs" class="nz-stat-val">0</div>
+              <div class="nz-stat-label">Solved</div>
+            </div>
+            <div class="nz-stat">
+              <div id="stat-accuracy" class="nz-stat-val">—</div>
+              <div class="nz-stat-label">Accuracy</div>
+            </div>
+            <div class="nz-stat">
+              <div id="stat-streak" class="nz-stat-val">0d</div>
+              <div class="nz-stat-label">Streak</div>
+            </div>
+          </div>
+
+          <!-- Overall Syllabus Mastery Bar -->
+          <div class="nz-mastery">
+            <div class="nz-mastery-header">
+              <span class="nz-mastery-label">NCERT Syllabus Mastery</span>
+              <span class="nz-mastery-pct"><span id="overall-pct">0%</span> Mastered</span>
+            </div>
+            <div class="nz-mastery-track">
+              <div id="overall-bar" class="nz-mastery-fill" style="width: 0%;"></div>
+            </div>
+            <div class="nz-mastery-meta">
+              <span class="nz-mastery-tag"><span class="dot" style="background:#10b981;"></span>Biology · 32 Ch</span>
+              <span class="nz-mastery-tag"><span class="dot" style="background:#f59e0b;"></span>Chemistry · 20 Ch</span>
+              <span class="nz-mastery-tag"><span class="dot" style="background:#8b5cf6;"></span>Physics · 20 Ch</span>
+            </div>
           </div>
         </div>
 

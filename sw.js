@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ncertzero-private-ai-v13.18-pro-modal';
+const CACHE_NAME = 'ncertzero-private-ai-v13.19-interface';
 const ASSETS = [
   "./",
   "./index.html",

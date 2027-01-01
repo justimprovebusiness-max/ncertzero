@@ -1,7 +1,7 @@
 {
   "name": "NCERTZero",
   "short_name": "NCERTZero",
-  "description": "BioScope, ChemScope & PhyScope \u2014 72 NCERT Chapters, 3D Labs, PYQs & Mindmaps",
+  "description": "BioScope, ChemScope & PhyScope — 72 NCERT Chapters, 3D Labs, PYQs & Mindmaps",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -34,5 +34,46 @@
   "categories": [
     "education",
     "books"
+  ],
+  "shortcuts": [
+    {
+      "name": "BioScope",
+      "short_name": "BioScope",
+      "description": "NCERT Biology Atlas",
+      "url": "./bioscope.html",
+      "icons": [
+        {
+          "src": "icons/icon_bioscope.jpg",
+          "sizes": "1024x1024",
+          "type": "image/jpeg"
+        }
+      ]
+    },
+    {
+      "name": "ChemScope",
+      "short_name": "ChemScope",
+      "description": "NCERT Chemistry Atlas",
+      "url": "./chemscope.html",
+      "icons": [
+        {
+          "src": "icons/icon_chemscope.jpg",
+          "sizes": "1024x1024",
+          "type": "image/jpeg"
+        }
+      ]
+    },
+    {
+      "name": "PhyScope",
+      "short_name": "PhyScope",
+      "description": "NCERT Physics Atlas",
+      "url": "./physcope.html",
+      "icons": [
+        {
+          "src": "icons/icon_physcope.jpg",
+          "sizes": "1024x1024",
+          "type": "image/jpeg"
+        }
+      ]
+    }
   ]
 }
