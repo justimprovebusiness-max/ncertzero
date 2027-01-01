@@ -822,8 +822,33 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
     .nz-hero-compact .nz-stat{padding:10px 8px}
     .nz-hero-compact .nz-mastery{margin-top:12px;padding:12px 14px}
   </style>
+<style>/* round2: focus, bigger progress, chapter search, load line */
+:focus-visible{outline:2px solid #0284c7;outline-offset:2px;border-radius:6px}
+.nz-stat-val{font-size:1.5rem!important}
+.nz-stat-label{font-size:.72rem!important}
+.nz-mastery-pct{font-size:1rem!important}
+.nz-mastery-track{height:12px!important}
+#nz-loadline{position:fixed;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,#10b981,#0ea5e9);z-index:100001;transition:width .5s ease,opacity .4s ease;opacity:1}
+#nz-loadline.done{width:100%!important;opacity:0}
+.nz-chsearch{margin:0 0 14px}
+.nz-chsearch-box{display:flex;align-items:center;gap:8px;padding:0 12px;min-height:46px;border-radius:14px;border:1px solid var(--border-col,#e2e8f0);background:var(--nz-bg-card,#fff)}
+.nz-chsearch-box input{flex:1;min-width:0;background:transparent;border:0;outline:none;font-size:14px;color:inherit;padding:12px 0}
+.nz-chsearch-clear{border:0;background:transparent;cursor:pointer;font-weight:700;color:inherit;opacity:.6;min-width:40px;min-height:40px}
+#nz-ch-results{margin-top:8px;border:1px solid var(--border-col,#e2e8f0);border-radius:14px;overflow:hidden;background:var(--nz-bg-card,#fff)}
+.nz-ch-hit{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:11px 14px;min-height:48px;border:0;border-bottom:1px solid var(--border-col,#eef2f7);background:transparent;color:inherit;cursor:pointer;font-family:inherit}
+.nz-ch-hit:last-child{border-bottom:0}
+.nz-ch-hit:hover{background:rgba(14,165,233,.08)}
+.nz-ch-meta{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;opacity:.65}
+.nz-ch-title{font-size:13.5px;font-weight:600}
+.nz-ch-pill{flex-shrink:0;font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:999px}
+.nz-ch-free{background:rgba(16,185,129,.15);color:#047857}
+.nz-ch-pro{background:rgba(217,155,58,.18);color:#925614}
+html.dark .nz-ch-free{color:#34d399}html.dark .nz-ch-pro{color:#f3d19c}
+.nz-ch-empty{padding:16px 14px;font-size:13px;text-align:center;opacity:.75}
+</style>
 </head>
 <body class="flex flex-col h-[100dvh] antialiased">
+<div id="nz-loadline" aria-hidden="true" style="width:65%"></div>
 
   <!-- Original NCERTZero Cinematic Intro Splash (60 FPS GPU-Accelerated) -->
   <div id="intro-splash" class="fixed inset-0 z-[100] flex flex-col items-center justify-center text-white transition-opacity duration-500"
@@ -911,6 +936,16 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
             <span class="text-[11px] font-medium text-muted">Class 11 &amp; 12 NCERT &middot; Works offline after first load</span>
           </div>
 
+          <div class="nz-chsearch">
+            <div class="nz-chsearch-box">
+              <span aria-hidden="true">🔍</span>
+              <input id="nz-ch-search" type="search" autocomplete="off" placeholder="Search any chapter — Biology, Chemistry, Physics (e.g. Cell, Equilibrium, Gravitation)" aria-label="Search chapters across Biology, Chemistry and Physics" />
+              <button id="nz-ch-clear" type="button" class="nz-chsearch-clear" aria-label="Clear chapter search" hidden>✕</button>
+            </div>
+            <div id="nz-ch-results" hidden></div>
+            <p id="nz-ch-status" class="sr-only" aria-live="polite"></p>
+          </div>
+
           <div class="nz-cards-grid">
             <!-- BioScope -->
             <button type="button" onclick="location.href='bioscope.html'" class="app-chrome nz-card nz-card-bio">
@@ -925,7 +960,7 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
               <div class="nz-card-body">
                 <div class="nz-card-toprow">
                   <span id="bio-badge" class="nz-card-badge">0/32</span>
-                  <span class="pro-lock-pill">3 Ch Free</span>
+                  <span class="pro-lock-pill">3 FREE · Rest Pro ₹299</span>
                 </div>
                 <div class="nz-card-bar"><div id="bio-bar" style="width:0%"></div></div>
                 <div class="nz-card-meta">
@@ -950,7 +985,7 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
               <div class="nz-card-body">
                 <div class="nz-card-toprow">
                   <span id="chem-badge" class="nz-card-badge">0/20</span>
-                  <span class="pro-lock-pill">3 Ch Free</span>
+                  <span class="pro-lock-pill">3 FREE · Rest Pro ₹299</span>
                 </div>
                 <div class="nz-card-bar"><div id="chem-bar" style="width:0%"></div></div>
                 <div class="nz-card-meta">
@@ -975,7 +1010,7 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
               <div class="nz-card-body">
                 <div class="nz-card-toprow">
                   <span id="phy-badge" class="nz-card-badge">0/20</span>
-                  <span class="pro-lock-pill">3 Ch Free</span>
+                  <span class="pro-lock-pill">3 FREE · Rest Pro ₹299</span>
                 </div>
                 <div class="nz-card-bar"><div id="phy-bar" style="width:0%"></div></div>
                 <div class="nz-card-meta">
@@ -1035,7 +1070,7 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
               <span class="nz-mastery-label">NCERT Syllabus Mastery</span>
               <span class="nz-mastery-pct"><span id="overall-pct">0%</span> Mastered</span>
             </div>
-            <div class="nz-mastery-track">
+            <div class="nz-mastery-track" id="overall-track" role="progressbar" aria-label="NCERT syllabus mastery" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
               <div id="overall-bar" class="nz-mastery-fill" style="width: 0%;"></div>
             </div>
             <div class="nz-mastery-meta">
@@ -1250,7 +1285,7 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
           </div>
           <div class="p-3.5 rounded-2xl surface-subtle border border-slate-200/50 dark:border-slate-700/50 space-y-2">
             <button id="install-app-btn" type="button" class="w-full py-2.5 rounded-xl text-xs font-bold accent-bg text-slate-950 active:scale-[0.99] transition cursor-pointer">Install NCERTZero App</button>
-            <p id="install-app-help" class="text-[11px] text-muted leading-snug">Home screen par app ki tarah add karo — fast khulega, offline bhi chalega.</p>
+            <p id="install-app-help" class="text-[11px] text-muted leading-snug">Home screen par app ki tarah add karo — fast khulega, offline bhi chalega. Play Store ki zaroorat nahi; progress aur Pro unlock isi device par safe rahenge.</p>
           </div>
         </section>
 
@@ -1400,7 +1435,12 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
     };
 
     // View Switcher (Home <-> Exam Toolkit) with 60 FPS GPU Animation
+    let nzTkPushed = false;
     function showView(viewName) {
+      try {
+        if (viewName === 'TOOLKIT' && !nzTkPushed) { history.pushState({ nzView: 'TOOLKIT' }, ''); nzTkPushed = true; }
+        if (viewName === 'HOME') nzTkPushed = false;
+      } catch (_) {}
       const vHome = document.getElementById('view-home');
       const vTk = document.getElementById('view-toolkit');
       if (!vHome || !vTk) return;
@@ -1414,7 +1454,11 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
     }
 
     document.getElementById('brandHomeBtn')?.addEventListener('click', () => showView('HOME'));
-    document.getElementById('backFromToolkitBtn')?.addEventListener('click', () => showView('HOME'));
+    document.getElementById('backFromToolkitBtn')?.addEventListener('click', () => { if (nzTkPushed) history.back(); else showView('HOME'); });
+    window.addEventListener('popstate', () => {
+      const vTk = document.getElementById('view-toolkit');
+      if (vTk && !vTk.classList.contains('hidden')) showView('HOME');
+    });
 
     // Study Hub Segmented Tabs
     document.querySelectorAll('.hub-tab-btn').forEach(btn => {
@@ -1774,6 +1818,7 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
       document.getElementById('stat-streak').textContent = `${bestStreak}d`;
       document.getElementById('overall-pct').textContent = `${totalPct}%`;
       document.getElementById('overall-bar').style.width = `${totalPct}%`;
+      document.getElementById('overall-track')?.setAttribute('aria-valuenow', String(totalPct));
 
       document.getElementById('bio-badge').textContent = `${bioRev}/32`;
       document.getElementById('bio-bar').style.width = `${Math.min(100, Math.round((bioRev / 32) * 100))}%`;
@@ -2029,5 +2074,45 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
   </script>
 
 
+<script>/* round2 home chapter search + offline banner + load line */
+(function(){
+  var ll=document.getElementById('nz-loadline');
+  function doneLoad(){ if(ll){ ll.classList.add('done'); setTimeout(function(){ll.remove()},600);} }
+  if(document.readyState==='complete') doneLoad(); else window.addEventListener('load',doneLoad);
+  setTimeout(doneLoad,4000);
+  var CH=[["Biology", 11, 1, "The Living World", "bioscope.html?resume=1&ch=c11-01&t=0&l=0", 1], ["Biology", 11, 2, "Biological Classification", "bioscope.html?resume=1&ch=c11-02&t=0&l=0", 1], ["Biology", 11, 3, "Plant Kingdom", "bioscope.html?resume=1&ch=c11-03&t=0&l=0", 0], ["Biology", 11, 4, "Animal Kingdom", "bioscope.html?resume=1&ch=c11-04&t=0&l=0", 0], ["Biology", 11, 5, "Morphology of Flowering Plants", "bioscope.html?resume=1&ch=c11-05&t=0&l=0", 0], ["Biology", 11, 6, "Anatomy of Flowering Plants", "bioscope.html?resume=1&ch=c11-06&t=0&l=0", 0], ["Biology", 11, 7, "Structural Organisation in Animals", "bioscope.html?resume=1&ch=c11-07&t=0&l=0", 0], ["Biology", 11, 8, "Cell: The Unit of Life", "bioscope.html?resume=1&ch=c11-08&t=0&l=0", 1], ["Biology", 11, 9, "Biomolecules", "bioscope.html?resume=1&ch=c11-09&t=0&l=0", 0], ["Biology", 11, 10, "Cell Cycle and Cell Division", "bioscope.html?resume=1&ch=c11-10&t=0&l=0", 0], ["Biology", 11, 13, "Photosynthesis in Higher Plants", "bioscope.html?resume=1&ch=c11-13&t=0&l=0", 0], ["Biology", 11, 14, "Respiration in Plants", "bioscope.html?resume=1&ch=c11-14&t=0&l=0", 0], ["Biology", 11, 15, "Plant Growth and Development", "bioscope.html?resume=1&ch=c11-15&t=0&l=0", 0], ["Biology", 11, 17, "Breathing and Exchange of Gases", "bioscope.html?resume=1&ch=c11-17&t=0&l=0", 0], ["Biology", 11, 18, "Body Fluids and Circulation", "bioscope.html?resume=1&ch=c11-18&t=0&l=0", 0], ["Biology", 11, 19, "Excretory Products and their Elimination", "bioscope.html?resume=1&ch=c11-19&t=0&l=0", 0], ["Biology", 11, 20, "Locomotion and Movement", "bioscope.html?resume=1&ch=c11-20&t=0&l=0", 0], ["Biology", 11, 21, "Neural Control and Coordination", "bioscope.html?resume=1&ch=c11-21&t=0&l=0", 0], ["Biology", 11, 22, "Chemical Coordination and Integration", "bioscope.html?resume=1&ch=c11-22&t=0&l=0", 0], ["Biology", 12, 2, "Sexual Reproduction in Flowering Plants", "bioscope.html?resume=1&ch=c12-02&t=0&l=0", 0], ["Biology", 12, 3, "Human Reproduction", "bioscope.html?resume=1&ch=c12-03&t=0&l=0", 0], ["Biology", 12, 4, "Reproductive Health", "bioscope.html?resume=1&ch=c12-04&t=0&l=0", 0], ["Biology", 12, 5, "Principles of Inheritance and Variation", "bioscope.html?resume=1&ch=c12-05&t=0&l=0", 0], ["Biology", 12, 6, "Molecular Basis of Inheritance", "bioscope.html?resume=1&ch=c12-06&t=0&l=0", 0], ["Biology", 12, 7, "Evolution", "bioscope.html?resume=1&ch=c12-07&t=0&l=0", 0], ["Biology", 12, 8, "Human Health and Disease", "bioscope.html?resume=1&ch=c12-08&t=0&l=0", 0], ["Biology", 12, 10, "Microbes in Human Welfare", "bioscope.html?resume=1&ch=c12-10&t=0&l=0", 0], ["Biology", 12, 11, "Biotechnology: Principles and Processes", "bioscope.html?resume=1&ch=c12-11&t=0&l=0", 0], ["Biology", 12, 12, "Biotechnology and its Applications", "bioscope.html?resume=1&ch=c12-12&t=0&l=0", 0], ["Biology", 12, 13, "Organisms and Populations", "bioscope.html?resume=1&ch=c12-13&t=0&l=0", 0], ["Biology", 12, 14, "Ecosystem", "bioscope.html?resume=1&ch=c12-14&t=0&l=0", 0], ["Biology", 12, 15, "Biodiversity and Conservation", "bioscope.html?resume=1&ch=c12-15&t=0&l=0", 0], ["Chemistry", 11, 1, "Some Basic Concepts of Chemistry", "chemscope.html?ch=11-1", 1], ["Chemistry", 11, 2, "Structure of Atom", "chemscope.html?ch=11-2", 1], ["Chemistry", 11, 3, "Classification of Elements & Periodicity", "chemscope.html?ch=11-3", 1], ["Chemistry", 11, 4, "Chemical Bonding & Molecular Structure", "chemscope.html?ch=11-4", 0], ["Chemistry", 11, 5, "Chemical Thermodynamics", "chemscope.html?ch=11-5", 0], ["Chemistry", 11, 6, "Equilibrium", "chemscope.html?ch=11-6", 0], ["Chemistry", 11, 7, "Redox Reactions", "chemscope.html?ch=11-7", 0], ["Chemistry", 11, 8, "Organic Chemistry: Basic Principles (GOC)", "chemscope.html?ch=11-8", 0], ["Chemistry", 11, 9, "Hydrocarbons", "chemscope.html?ch=11-9", 0], ["Chemistry", 12, 1, "Solutions", "chemscope.html?ch=12-1", 0], ["Chemistry", 12, 2, "Electrochemistry", "chemscope.html?ch=12-2", 0], ["Chemistry", 12, 3, "Chemical Kinetics", "chemscope.html?ch=12-3", 0], ["Chemistry", 12, 4, "d- and f-Block Elements", "chemscope.html?ch=12-4", 0], ["Chemistry", 12, 5, "Coordination Compounds", "chemscope.html?ch=12-5", 0], ["Chemistry", 12, 11, "p-Block Elements (Groups 13–18)", "chemscope.html?ch=12-p", 0], ["Chemistry", 12, 6, "Haloalkanes and Haloarenes", "chemscope.html?ch=12-6", 0], ["Chemistry", 12, 7, "Alcohols, Phenols and Ethers", "chemscope.html?ch=12-7", 0], ["Chemistry", 12, 8, "Aldehydes, Ketones & Carboxylic Acids", "chemscope.html?ch=12-8", 0], ["Chemistry", 12, 9, "Amines", "chemscope.html?ch=12-9", 0], ["Chemistry", 12, 10, "Biomolecules", "chemscope.html?ch=12-10", 0], ["Physics", 11, 1, "Units and Measurements", "physcope.html?ch=11-1", 1], ["Physics", 11, 2, "Motion in a Straight Line", "physcope.html?ch=11-2", 1], ["Physics", 11, 3, "Motion in a Plane", "physcope.html?ch=11-3", 1], ["Physics", 11, 4, "Laws of Motion", "physcope.html?ch=11-4", 0], ["Physics", 11, 5, "Work, Energy and Power", "physcope.html?ch=11-5", 0], ["Physics", 11, 6, "System of Particles & Rotational Motion", "physcope.html?ch=11-6", 0], ["Physics", 11, 7, "Gravitation", "physcope.html?ch=11-7", 0], ["Physics", 11, 8, "Mechanical Properties of Solids & Fluids", "physcope.html?ch=11-8", 0], ["Physics", 11, 9, "Thermal Properties, Thermodynamics & KTG", "physcope.html?ch=11-9", 0], ["Physics", 11, 10, "Oscillations and Waves", "physcope.html?ch=11-10", 0], ["Physics", 12, 1, "Electric Charges and Fields", "physcope.html?ch=12-1", 0], ["Physics", 12, 2, "Electrostatic Potential and Capacitance", "physcope.html?ch=12-2", 0], ["Physics", 12, 3, "Current Electricity", "physcope.html?ch=12-3", 0], ["Physics", 12, 4, "Moving Charges and Magnetism", "physcope.html?ch=12-4", 0], ["Physics", 12, 5, "Magnetism, EMI and Alternating Current", "physcope.html?ch=12-5", 0], ["Physics", 12, 6, "Electromagnetic Waves & Ray Optics", "physcope.html?ch=12-6", 0], ["Physics", 12, 7, "Wave Optics", "physcope.html?ch=12-7", 0], ["Physics", 12, 8, "Dual Nature of Radiation and Matter", "physcope.html?ch=12-8", 0], ["Physics", 12, 9, "Atoms and Nuclei", "physcope.html?ch=12-9", 0], ["Physics", 12, 10, "Semiconductor Electronics", "physcope.html?ch=12-10", 0]];
+  var inp=document.getElementById('nz-ch-search'), box=document.getElementById('nz-ch-results'),
+      clr=document.getElementById('nz-ch-clear'), status=document.getElementById('nz-ch-status');
+  if(!inp||!box) return;
+  function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+  function isPro(){ try{return !!(window.AtlasLicense&&window.AtlasLicense.isPro())}catch(e){return false} }
+  function render(){
+    var q=inp.value.trim().toLowerCase();
+    clr.hidden=!q;
+    if(!q){box.hidden=true;box.innerHTML='';status.textContent='';return;}
+    var hits=CH.filter(function(c){return (c[0]+' class '+c[1]+' chapter '+c[2]+' '+c[3]).toLowerCase().indexOf(q)>-1}).slice(0,12);
+    box.hidden=false;
+    if(!hits.length){
+      box.innerHTML='<div class="nz-ch-empty">Koi chapter nahi mila for \u201c'+esc(inp.value.trim())+'\u201d. Spelling check karo, ya sirf ek word try karo — jaise Cell, Mole, Optics.</div>';
+      status.textContent='No chapters found';
+      return;
+    }
+    var pro=isPro();
+    box.innerHTML=hits.map(function(c){
+      var pill=c[5]?'<span class="nz-ch-pill nz-ch-free">FREE</span>':(pro?'<span class="nz-ch-pill nz-ch-pro">PRO \u2713</span>':'<span class="nz-ch-pill nz-ch-pro">\uD83D\uDD12 PRO \u20B9299</span>');
+      return '<button type="button" class="nz-ch-hit" data-href="'+esc(c[4])+'"><span><span class="nz-ch-meta">'+esc(c[0])+' \u00B7 Class '+c[1]+' \u00B7 Ch '+c[2]+'</span><br><span class="nz-ch-title">'+esc(c[3])+'</span></span>'+pill+'</button>';
+    }).join('');
+    status.textContent=hits.length+' chapter'+(hits.length===1?'':'s')+' found';
+    box.querySelectorAll('.nz-ch-hit').forEach(function(b){b.addEventListener('click',function(){location.href=b.getAttribute('data-href')})});
+  }
+  inp.addEventListener('input',render);
+  inp.addEventListener('keydown',function(e){
+    if(e.key==='Enter'){var f=box.querySelector('.nz-ch-hit');if(f)location.href=f.getAttribute('data-href');}
+    if(e.key==='Escape'){inp.value='';render();}
+  });
+  clr.addEventListener('click',function(){inp.value='';render();inp.focus();});
+})();
+</script>
+<script>/* round2 offline banner */(function(){var b=document.createElement('div');b.id='nz-offline-banner';b.setAttribute('role','status');b.style.cssText='display:none;position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:99998;max-width:560px;margin:0 auto;padding:10px 14px;border-radius:14px;background:#0f172a;color:#f1f5f9;font:600 12.5px/1.45 system-ui,sans-serif;text-align:center;box-shadow:0 10px 30px rgba(2,6,23,.35)';b.textContent='Offline ho — saved chapters, progress aur reader isi device par chalenge. Internet wapas aane par online features chalenge.';document.body.appendChild(b);function u(){b.style.display=navigator.onLine?'none':'block'}window.addEventListener('online',u);window.addEventListener('offline',u);u();})();</script>
 </body>
 </html>

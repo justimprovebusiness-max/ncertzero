@@ -3514,10 +3514,10 @@
           <div class="lbl-sheet-head"><span>Contents</span><button class="lbl-icon-btn" id="lbl-contents-close" aria-label="Close contents">✕</button></div>
           <select class="lbl-select" id="lbl-ch-sel" aria-label="Select Chapter">
             <optgroup label="Class 11 Biology">
-              ${chapters.filter((c) => c.cls === 11).map((c) => `<option value="${c.id}" ${c.id === ch.id ? 'selected' : ''}>${isChapterLocked(c.id) ? '🔒 ' : ''}Class 11 · Ch ${c.newNum} — ${escapeHtml(c.title)}</option>`).join('')}
+              ${chapters.filter((c) => c.cls === 11).map((c) => `<option value="${c.id}" ${c.id === ch.id ? 'selected' : ''}>${isChapterLocked(c.id) ? '🔒 PRO · ' : 'FREE · '}Class 11 · Ch ${c.newNum} — ${escapeHtml(c.title)}</option>`).join('')}
             </optgroup>
             <optgroup label="Class 12 Biology">
-              ${chapters.filter((c) => c.cls === 12).map((c) => `<option value="${c.id}" ${c.id === ch.id ? 'selected' : ''}>${isChapterLocked(c.id) ? '🔒 ' : ''}Class 12 · Ch ${c.newNum} — ${escapeHtml(c.title)}</option>`).join('')}
+              ${chapters.filter((c) => c.cls === 12).map((c) => `<option value="${c.id}" ${c.id === ch.id ? 'selected' : ''}>${isChapterLocked(c.id) ? '🔒 PRO · ' : 'FREE · '}Class 12 · Ch ${c.newNum} — ${escapeHtml(c.title)}</option>`).join('')}
             </optgroup>
           </select>
           <div class="lbl-topic-list">
@@ -3548,7 +3548,7 @@
           <button class="lbl-back-btn" id="lbl-close" aria-label="Back">←</button>
           <div class="lbl-title-wrap">
             <div class="lbl-title">${escapeHtml(topic.code || '')} ${escapeHtml(topic.title || ch.title)}</div>
-            <div class="lbl-sub">Class ${ch.cls} · Ch ${ch.newNum} · Topic ${state.topicIdx + 1}/${topics.length} · Line ${curLine + 1}/${total}</div>
+            <div class="lbl-sub">Class ${ch.cls} · Ch ${ch.newNum} · ${locked ? '🔒 PRO' : (isProUser() ? 'PRO ✓' : 'FREE')} · Topic ${state.topicIdx + 1}/${topics.length} · Line ${curLine + 1}/${total} (${total ? Math.round(((curLine + 1) / total) * 100) : 0}%)</div>
           </div>
           <button class="lbl-icon-btn" id="lbl-contents-btn" aria-label="Contents" title="Contents">☰</button>
           <button class="lbl-icon-btn" id="lbl-settings-btn" aria-label="Reading settings" title="Reading settings">⚙</button>
@@ -3562,7 +3562,7 @@
           </div>
           <div class="lbl-xp-pill">⚡ ${state.xp}</div>
         </div>
-        <div class="lbl-progress-inner">${segsHtml}</div>
+        <div class="lbl-progress-inner" role="progressbar" aria-label="Reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${total ? Math.round(((curLine + 1) / total) * 100) : 0}">${segsHtml}</div>
       </div>
 
       <div class="lbl-body" id="lbl-scroll-body">${bodyHtml}</div>
@@ -3623,10 +3623,8 @@
 
   function bindEvents(modal, topics) {
     modal.querySelector('#lbl-close')?.addEventListener('click', () => {
-      speech.stop();
-      state.open = false;
-      if (window.__NCERT_ACTIVE_LBL__) window.__NCERT_ACTIVE_LBL__.open = false;
-      modal.classList.remove('open');
+      if (nzReaderPushed) { history.back(); return; }
+      closeReaderFromHistory();
     });
 
     modal.querySelector('#lbl-font-inc')?.addEventListener('click', () => {
@@ -4586,7 +4584,19 @@
     document.head.appendChild(style);
   }
 
+  let nzReaderPushed = false;
+  function closeReaderFromHistory() {
+    const modal = document.getElementById('nz-lbl-modal');
+    try { speech.stop(); } catch (_) {}
+    state.open = false;
+    if (window.__NCERT_ACTIVE_LBL__) window.__NCERT_ACTIVE_LBL__.open = false;
+    if (modal) modal.classList.remove('open');
+  }
+  window.addEventListener('popstate', () => {
+    if (nzReaderPushed && state.open) { nzReaderPushed = false; closeReaderFromHistory(); }
+  });
   function openReader(opts) {
+    if (!state.open && !nzReaderPushed) { try { history.pushState({ nzReader: 1 }, ''); nzReaderPushed = true; } catch (_) {} }
     injectStyles();
     let modal = document.getElementById('nz-lbl-modal');
     if (!modal) {

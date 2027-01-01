@@ -137,7 +137,7 @@
       <style>
         #atlasProModal .apm-card{background:#ffffff;color:#0f172a;border:1px solid #e2e8f0;border-radius:24px;max-width:384px;width:100%;max-height:92vh;overflow-y:auto;padding:24px;box-shadow:0 25px 50px -12px rgba(2,6,23,.45);box-sizing:border-box;}
         #atlasProModal .apm-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:600;background:linear-gradient(135deg,#FEF9EB,#FDF2D6);color:#925614;border:1px solid rgba(217,155,58,.36);}
-        #atlasProModal .apm-close{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:999px;border:none;background:transparent;color:#94a3b8;cursor:pointer;font-size:15px;}
+        #atlasProModal .apm-close{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:999px;border:none;background:transparent;color:#94a3b8;cursor:pointer;font-size:15px;}
         #atlasProModal .apm-close:hover{background:#f1f5f9;}
         #atlasProModal .apm-price{font-size:30px;font-weight:700;letter-spacing:-.02em;color:#0f172a;}
         #atlasProModal .apm-per{font-size:12px;color:#64748b;}
@@ -147,14 +147,14 @@
         #atlasProModal .apm-check{color:#10b981;font-weight:700;flex-shrink:0;font-size:14px;}
         #atlasProModal .apm-cta{width:100%;padding:12px;border-radius:16px;border:none;background:#0f172a;color:#fff;font-size:12px;font-weight:600;cursor:pointer;margin-top:24px;}
         #atlasProModal .apm-cta:active{transform:scale(.98);}
-        #atlasProModal .apm-later{width:100%;padding:8px;border-radius:12px;border:none;background:transparent;color:#64748b;font-size:12px;font-weight:500;cursor:pointer;margin-top:8px;}
+        #atlasProModal .apm-later{width:100%;padding:8px;min-height:40px;border-radius:12px;border:none;background:transparent;color:#64748b;font-size:12px;font-weight:500;cursor:pointer;margin-top:8px;}
         #atlasProModal .apm-step{background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:12px 14px;margin-bottom:12px;}
         #atlasProModal .apm-step-label{font-size:11px;color:#64748b;margin-bottom:6px;}
         #atlasProModal .apm-step-title{font-size:12px;font-weight:700;color:#0f172a;margin-bottom:4px;}
         #atlasProModal .apm-step-text{font-size:11px;color:#64748b;line-height:1.5;}
         #atlasProModal .apm-code{font-size:15px;font-weight:800;letter-spacing:.08em;color:#0f172a;user-select:all;}
         #atlasProModal .apm-copy{padding:6px 12px;border-radius:8px;border:1px solid #e2e8f0;background:#fff;color:#0f172a;font-size:12px;font-weight:700;cursor:pointer;}
-        #atlasProModal .apm-input{flex:1;padding:10px 12px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;color:#0f172a;font-size:13px;font-family:monospace;font-weight:700;text-transform:uppercase;letter-spacing:.08em;outline:none;min-width:0;box-sizing:border-box;}
+        #atlasProModal .apm-input{flex:1;padding:10px 12px;min-height:44px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;color:#0f172a;font-size:16px;font-family:monospace;font-weight:700;text-transform:uppercase;letter-spacing:.08em;outline:none;min-width:0;box-sizing:border-box;}
         #atlasProModal .apm-unlock{padding:10px 16px;border-radius:10px;border:none;background:#0f172a;color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;}
         html.dark #atlasProModal .apm-card{background:#12151c;color:#f8fafc;border-color:#232936;}
         html.dark #atlasProModal .apm-pill{background:linear-gradient(135deg,rgba(245,194,107,.14),rgba(217,155,58,.10));color:#F3D19C;border-color:rgba(245,194,107,.28);}
@@ -169,6 +169,7 @@
         html.dark #atlasProModal .apm-copy{background:#1e293b;border-color:#334155;color:#f8fafc;}
         html.dark #atlasProModal .apm-input{background:#020617;border-color:#334155;color:#f8fafc;}
         html.dark #atlasProModal .apm-unlock{background:#fff;color:#0f172a;}
+        #atlasProModal button:focus-visible,#atlasProModal input:focus-visible,#atlasProModal a:focus-visible{outline:2px solid #0284c7;outline-offset:2px;}
       </style>
       <div class="apm-card">
         <div style="display:flex;align-items:flex-start;justify-content:space-between;">
@@ -181,7 +182,7 @@
             <span class="apm-price">₹299</span>
             <span class="apm-per">/ lifetime &middot; No auto-renew</span>
           </div>
-          <p class="apm-desc">A calm, student-friendly upgrade for serious NEET preparation. First 3 chapters in BioScope, ChemScope &amp; PhyScope are free.</p>
+          <p class="apm-desc">A calm, student-friendly upgrade for serious NEET preparation. 3 chapters in each subject are free (Bio: Ch 1, 2 &amp; 8 · Chem &amp; Phy: first 3). Baaki sab Pro me unlock hote hain.</p>
         </div>
 
         <ul class="apm-feats">
@@ -209,12 +210,12 @@
           </div>
 
           <div>
-            <label class="apm-step-label" style="display:block;">Step 3: Enter your personal Unlock Key</label>
+            <label class="apm-step-label" style="display:block;" for="atlasKeyInput">Step 3: Enter your personal Unlock Key</label>
             <div style="display:flex;gap:8px;">
               <input id="atlasKeyInput" type="text" placeholder="XXXX-XXXX-XXXX" autocomplete="off" class="apm-input" />
               <button id="atlasApplyKeyBtn" type="button" class="apm-unlock">Unlock</button>
             </div>
-            <div id="atlasKeyMsg" style="display:none;font-size:11px;margin-top:8px;font-weight:600;"></div>
+            <div id="atlasKeyMsg" role="alert" aria-live="polite" style="display:none;font-size:12px;margin-top:8px;font-weight:600;"></div>
           </div>
         </div>
 
@@ -248,6 +249,13 @@
       const devId = getOrCreateDeviceId();
       const entered = (document.getElementById('atlasKeyInput').value || '').trim().toUpperCase();
       const msg = document.getElementById('atlasKeyMsg');
+      if (!entered) {
+        msg.style.display = 'block';
+        msg.style.color = '#fb7185';
+        msg.textContent = 'Pehle Unlock Key likho — format: XXXX-XXXX-XXXX (payment ke baad mili hui key).';
+        document.getElementById('atlasKeyInput').focus();
+        return;
+      }
       if (entered === deriveUnlockKey(devId)) {
         persistLicensePermanent(devId, entered);
         msg.style.display = 'block';
@@ -260,7 +268,7 @@
       } else {
         msg.style.display = 'block';
         msg.style.color = '#fb7185';
-        msg.textContent = 'Invalid key for ' + devId + '. Keys are device-locked and cannot be shared.';
+        msg.textContent = 'Ye key is device (' + devId + ') ke liye sahi nahi hai. Keys device-locked hoti hain — apni hi Device ID wali key daalo, spelling/dash check karo.';
       }
     };
     document.getElementById('atlasApplyKeyBtn').addEventListener('click', tryUnlock);

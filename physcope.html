@@ -359,6 +359,7 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
     [role="button"].w-6,[role="button"].w-7,[role="button"].w-8{min-width:40px;min-height:40px}
     input[type="checkbox"],input[type="radio"]{min-height:24px;min-width:24px}
   </style>
+<style>/* round2 focus */:focus-visible{outline:2px solid #0284c7;outline-offset:2px;border-radius:6px}</style>
 </head>
 <body class="bg-[#F8FAFC] dark:bg-[#0B1120] text-slate-900 dark:text-slate-100 h-[100dvh] flex flex-col overflow-hidden">
 
@@ -530,11 +531,13 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
       return idx >= 3;
     }
     window.__onAtlasProChange = function() { if (typeof render === 'function') render(); };
+    let nzWsPushed = false;
     function openChapter(key, targetTab = 'notes') {
       if (isPhyChapterLocked(key)) {
         if (window.AtlasLicense) window.AtlasLicense.openProModal(false);
         return;
       }
+      if (STATE.screen !== 'workspace' && !nzWsPushed) { try { history.pushState({ nzWs: 1 }, ''); nzWsPushed = true; } catch (_) {} }
       STATE.selectedKey = key;
       LS.set('physcope_last_ch_v1', key);
       STATE.screen = 'workspace';
@@ -544,6 +547,9 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
       render();
     }
 
+    window.addEventListener('popstate', () => {
+      if (nzWsPushed && STATE.screen === 'workspace') { nzWsPushed = false; STATE.screen = 'home'; STATE.mobileSidebar = false; render(); }
+    });
     function render() {
       cleanupThree();
       applyTheme();
@@ -613,9 +619,9 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
               <div class="relative pt-1">
                 <div class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs focus-within:border-sky-500">
                   <span class="text-slate-400 text-sm">🔍</span>
-                  <input id="home-search-inp" type="text" value="${escHtml(STATE.homeSearch)}" placeholder="Search any chapter or formula (e.g. Kepler, escape, screw gauge, banking)..."
+                  <input id="home-search-inp" type="search" aria-label="Search chapters" value="${escHtml(STATE.homeSearch)}" placeholder="Search any chapter or formula (e.g. Kepler, escape, screw gauge, banking)..."
                     class="w-full bg-transparent text-sm outline-none placeholder:text-slate-400" />
-                  ${STATE.homeSearch ? `<button id="btn-clr-hs" class="text-xs text-slate-400 font-bold cursor-pointer">✕</button>` : `<kbd class="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded border border-slate-200 dark:border-slate-700 text-slate-400">/</kbd>`}
+                  ${STATE.homeSearch ? `<button id="btn-clr-hs" aria-label="Clear search" class="text-xs text-slate-400 font-bold cursor-pointer">✕</button>` : `<kbd class="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded border border-slate-200 dark:border-slate-700 text-slate-400">/</kbd>`}
                 </div>
                 ${q ? `
                   <div class="absolute left-0 right-0 mt-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl z-40 text-left overflow-hidden max-h-80 overflow-y-auto">
@@ -643,7 +649,7 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
             <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               <button id="qa-continue" class="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 hover:border-sky-500 text-left cursor-pointer">
                 <div class="w-10 h-10 rounded-lg bg-sky-600/12 text-sky-600 flex items-center justify-center font-bold shrink-0">▶</div>
-                <div class="min-w-0 flex-1"><p class="text-[10px] font-bold uppercase text-sky-600">Continue</p><p class="text-xs font-semibold truncate">${escHtml(lastCh.title)}</p><p class="text-[11px] text-slate-400">Class ${lastCh.cls}</p></div>
+                <div class="min-w-0 flex-1"><p class="text-[10px] font-bold uppercase text-sky-600">Continue</p><p class="text-xs font-semibold truncate">${escHtml(lastCh.title)}</p><p class="text-[11px] text-slate-500 dark:text-slate-400">Class ${lastCh.cls}</p></div>
               </button>
               <button id="qa-formulas" class="flex items-center gap-3 p-3.5 rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/30 hover:border-sky-600 text-left cursor-pointer">
                 <div class="w-10 h-10 rounded-lg bg-sky-600/15 text-sky-600 flex items-center justify-center font-bold shrink-0">∑</div>
@@ -651,15 +657,15 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
               </button>
               <button id="qa-mock" class="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 hover:border-amber-500 text-left cursor-pointer">
                 <div class="w-10 h-10 rounded-lg bg-amber-500/12 text-amber-600 flex items-center justify-center font-bold shrink-0">⚡</div>
-                <div class="min-w-0 flex-1"><p class="text-xs font-semibold">Physics Mock (+4/-1)</p><p class="text-[11px] text-slate-400 mt-0.5">${STATE.meta.mocksTaken ? `Best: ${STATE.meta.bestMockAcc}%` : 'Timed NEET drill'}</p></div>
+                <div class="min-w-0 flex-1"><p class="text-xs font-semibold">Physics Mock (+4/-1)</p><p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${STATE.meta.mocksTaken ? `Best: ${STATE.meta.bestMockAcc}%` : 'Timed NEET drill'}</p></div>
               </button>
               <button id="qa-3d" class="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 hover:border-indigo-500 text-left cursor-pointer">
                 <div class="w-10 h-10 rounded-lg bg-indigo-500/12 text-indigo-600 flex items-center justify-center font-bold shrink-0">🌐</div>
-                <div class="min-w-0 flex-1"><p class="text-xs font-semibold">3D Inertia & Orbits</p><p class="text-[11px] text-slate-400 mt-0.5">Interactive 3D Lab</p></div>
+                <div class="min-w-0 flex-1"><p class="text-xs font-semibold">3D Inertia & Orbits</p><p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Interactive 3D Lab</p></div>
               </button>
               <button id="qa-sims" class="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 hover:border-emerald-500 text-left cursor-pointer">
                 <div class="w-10 h-10 rounded-lg bg-emerald-500/12 text-emerald-600 flex items-center justify-center font-bold shrink-0">📈</div>
-                <div class="min-w-0 flex-1"><p class="text-xs font-semibold">Physics Simulators</p><p class="text-[11px] text-slate-400 mt-0.5">Projectile & Pendulum</p></div>
+                <div class="min-w-0 flex-1"><p class="text-xs font-semibold">Physics Simulators</p><p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Projectile & Pendulum</p></div>
               </button>
             </section>
 
@@ -676,7 +682,7 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
               </div>
 
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                ${visibleChapters.map(c => {
+                ${visibleChapters.length === 0 ? `<div class="col-span-full p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 text-center text-xs text-slate-500">Is filter me abhi koi chapter nahi hai. Chapters ko Revised mark karo ya bookmark karo, phir yahan dikhenge!</div>` : visibleChapters.map(c => {
                   const hasNote = Boolean(PHYSCOPE_DATA.notes[c.key]);
                   const pList = PHYSCOPE_DATA.pyqs[c.key] || [];
                   const solved = pList.filter(q => STATE.pyqAttempts[q.id]?.correct).length;
@@ -686,10 +692,10 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
                       <div class="space-y-1.5">
                         <div class="flex items-center justify-between gap-2">
                           <span class="text-[11px] font-mono font-bold text-sky-600 dark:text-sky-400">C${c.cls} · Ch ${c.num} · ${c.unit}</span>
-                          <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${hasNote?'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300':'bg-slate-500/15 text-slate-500'}">${hasNote?'Full + Formulas':'Part 2/3'}</span>
+                          <span class="flex items-center gap-1">${isPhyChapterLocked(c.key) ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300">🔒 PRO ₹299</span>' : '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">FREE</span>'}<span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${hasNote?'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300':'bg-slate-500/15 text-slate-500'}">${hasNote?'Full + Formulas':'Part 2/3'}</span></span>
                         </div>
                         <h3 class="text-sm font-bold font-display leading-snug">${escHtml(c.title)}</h3>
-                        <p class="text-[11px] text-slate-400">${c.weight} · ${pList.length} Numericals (${solved} solved)</p>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">${c.weight} · ${pList.length} Numericals (${solved} solved)</p>
                       </div>
                       <div class="space-y-2.5">
                         <div class="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full bg-sky-600 rounded-full" style="width:${pct}%"></div></div>
@@ -707,7 +713,7 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
         </div>`;
 
       root.querySelector('#h-theme').addEventListener('click', () => { STATE.theme = STATE.theme==='dark'?'light':'dark'; render(); });
-      root.querySelector('#h-open-formulas').addEventListener('click', () => { STATE.screen='workspace'; STATE.tab='formulas'; render(); });
+      root.querySelector('#h-open-formulas').addEventListener('click', () => openChapter(STATE.selectedKey, 'formulas'));
       root.querySelector('#h-open-insights').addEventListener('click', openInsightsModal);
       
       root.querySelector('#h-open-cram').addEventListener('click', openCramModal);
@@ -754,7 +760,7 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
         </header>
         <div id="ws-body" class="flex-1 min-h-0 flex overflow-hidden relative"></div>`;
 
-      root.querySelector('#ws-home').addEventListener('click', () => { STATE.screen = 'home'; render(); });
+      root.querySelector('#ws-home').addEventListener('click', () => { if (nzWsPushed) history.back(); else { STATE.screen = 'home'; render(); } });
       root.querySelectorAll('.ws-tab').forEach(b => b.addEventListener('click', () => { STATE.tab = b.dataset.tab; STATE.mobileSidebar = false; render(); }));
       root.querySelector('#ws-pomo').addEventListener('click', (e) => { if (STATE.pomoSec === 0) STATE.pomoSec = 25*60; STATE.pomoRunning = !STATE.pomoRunning; e.currentTarget.classList.toggle('text-emerald-600', STATE.pomoRunning); });
       root.querySelector('#ws-mock').addEventListener('click', openMockModal);
@@ -780,7 +786,7 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
           <div class="flex-1 overflow-y-auto p-2 space-y-1">
             ${PHYSCOPE_DATA.chapters.map(c => `
               <button data-ch="${c.key}" class="ch-select w-full text-left px-3 py-2.5 rounded-xl border cursor-pointer ${c.key===active.key?'bg-sky-50 dark:bg-sky-950/50 border-sky-500/50':'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/60'}">
-                <div class="flex items-center justify-between"><span class="text-[10px] font-mono font-bold text-sky-600">C${c.cls} · ${c.unit}</span>${PHYSCOPE_DATA.notes[c.key]?'<span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 font-bold">Full</span>':'<span class="text-[9px] px-1.5 py-0.5 rounded bg-slate-500/15 text-slate-500 font-bold">Next</span>'}</div>
+                <div class="flex items-center justify-between"><span class="text-[10px] font-mono font-bold text-sky-600">C${c.cls} · ${c.unit}</span><span class="flex items-center gap-1">${isPhyChapterLocked(c.key) ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold">🔒 PRO</span>' : '<span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold">FREE</span>'}${PHYSCOPE_DATA.notes[c.key]?'<span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 font-bold">Full</span>':'<span class="text-[9px] px-1.5 py-0.5 rounded bg-slate-500/15 text-slate-500 font-bold">Next</span>'}</span></div>
                 <p class="text-xs font-semibold truncate mt-0.5">${escHtml(c.title)}</p>
               </button>`).join('')}
           </div>
@@ -835,7 +841,7 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
           </article>
         </main>`;
 
-      root.querySelectorAll('.ch-select').forEach(b => b.addEventListener('click', () => { STATE.selectedKey = b.dataset.ch; LS.set('physcope_last_ch_v1', b.dataset.ch); STATE.mobileSidebar=false; render(); }));
+      root.querySelectorAll('.ch-select').forEach(b => b.addEventListener('click', () => openChapter(b.dataset.ch, 'notes')));
       const mb = root.querySelector('#btn-mob-ch'); if (mb) mb.addEventListener('click', () => { STATE.mobileSidebar = !STATE.mobileSidebar; render(); });
       root.querySelector('#btn-mark-rev').addEventListener('click', () => { STATE.revised[active.key] = !STATE.revised[active.key]; LS.set('physcope_revised_v1', STATE.revised); markStudyDay(); render(); });
       root.querySelector('#btn-to-f').addEventListener('click', () => { STATE.tab = 'formulas'; render(); });
@@ -1139,12 +1145,16 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
 
     function openProfileModal() {
       const root = document.getElementById('modal-root');
-      root.innerHTML = `<div class="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-3"><div class="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 p-5 space-y-3"><div class="flex justify-between"><span class="font-bold text-sm">Profile</span><button id="pr-x" class="font-bold cursor-pointer">✕</button></div><input id="pr-n" type="text" value="${escHtml(STATE.user?.name||'')}" placeholder="Your Name" class="w-full px-3 py-2 rounded-lg border text-xs" /><button id="pr-s" class="w-full py-2 rounded-lg bg-sky-600 text-white text-xs font-bold cursor-pointer">Save</button></div></div>`;
+      root.innerHTML = `<div class="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-3"><div class="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 p-5 space-y-3"><div class="flex justify-between"><span class="font-bold text-sm">Profile</span><button id="pr-x" class="font-bold cursor-pointer">✕</button></div><label class="text-xs font-semibold block">Your Name<input id="pr-n" type="text" value="${escHtml(STATE.user?.name||'')}" placeholder="Your name" class="w-full px-3 py-2 rounded-lg border text-xs mt-1" /></label><p id="pr-msg" class="hidden text-xs font-semibold text-rose-500" role="alert"></p><button id="pr-s" class="w-full py-2 rounded-lg bg-sky-600 text-white text-xs font-bold cursor-pointer">Save</button></div></div>`;
       root.querySelector('#pr-x').addEventListener('click', () => { root.innerHTML=''; });
-      root.querySelector('#pr-s').addEventListener('click', () => { const n = root.querySelector('#pr-n').value.trim(); STATE.user = n?{name:n}:null; LS.set('physcope_user_v1', STATE.user); root.innerHTML=''; render(); });
+      root.querySelector('#pr-s').addEventListener('click', () => { const n = root.querySelector('#pr-n').value.trim(); if (!n) { const m = root.querySelector('#pr-msg'); m.textContent = 'Naam likho pehle — khaali profile save nahi hoga.'; m.classList.remove('hidden'); root.querySelector('#pr-n').focus(); return; } STATE.user = {name:n}; LS.set('physcope_user_v1', STATE.user); root.innerHTML=''; render(); });
     }
 
     render();
+    try {
+      const _nzCh = new URLSearchParams(window.location.search || '').get('ch');
+      if (_nzCh && PHYSCOPE_DATA.chapters.some(c => c.key === _nzCh)) openChapter(_nzCh, 'notes');
+    } catch (_) {}
   </script>
   <!-- NCERTZero v11.0 Unified Settings Drawer (PhyScope) -->
 <style id="nz-scope-settings-css">
@@ -1329,5 +1339,6 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
       });
     }
   </script>
+<script>/* round2 offline banner */(function(){var b=document.createElement('div');b.id='nz-offline-banner';b.setAttribute('role','status');b.style.cssText='display:none;position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:99998;max-width:560px;margin:0 auto;padding:10px 14px;border-radius:14px;background:#0f172a;color:#f1f5f9;font:600 12.5px/1.45 system-ui,sans-serif;text-align:center;box-shadow:0 10px 30px rgba(2,6,23,.35)';b.textContent='Offline ho — saved chapters, progress aur reader isi device par chalenge. Internet wapas aane par online features chalenge.';document.body.appendChild(b);function u(){b.style.display=navigator.onLine?'none':'block'}window.addEventListener('online',u);window.addEventListener('offline',u);u();})();</script>
 </body>
 </html>
