@@ -433,7 +433,7 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
   <body class="antialiased overflow-hidden">
     <!-- Instant 0ms BioScope Intro Splash (Eliminates White Screen Before Mount) -->
     <div id="intro-splash" class="fixed inset-0 z-[100] flex flex-col items-center justify-center text-white transition-opacity duration-500"
-         style="background: radial-gradient(circle at 50% 38%, #0E3A4A 0%, #091727 52%, #050B14 100%);">
+         style="background: radial-gradient(circle at 50% 38%, #0E3A4A 0%, #091727 52%, #050B14 100%);"><script>/*splash failsafe*/setTimeout(function(){var e=document.getElementById("intro-splash");if(e){e.style.opacity="0";e.style.pointerEvents="none";setTimeout(function(){e.remove()},460)}},3500);</script>
       <div class="absolute w-72 h-72 rounded-full blur-3xl pointer-events-none opacity-45"
            style="background: radial-gradient(circle, rgba(20,184,166,0.55) 0%, rgba(14,165,233,0.18) 60%, transparent 100%);"></div>
       <div class="relative flex flex-col items-center space-y-6 px-6 text-center bs-fade">
@@ -479,7 +479,7 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
         setTimeout(() => { timerReady = true; tryDismiss(); }, 1800);
       })();
     </script>
-    <div id="root"></div>
+    <div id="root"></div><script>/*bio-load-fallback*/setTimeout(function(){var r=document.getElementById("root");if(r&&!r.children.length){r.innerHTML='<div style="max-width:420px;margin:18vh auto;padding:24px;text-align:center;font-family:Inter,sans-serif"><h2 style="font-size:20px;margin:0 0 8px">BioScope load nahi hua</h2><p style="opacity:.75;font-size:14px;line-height:1.6">Pehli baar internet chahiye hota hai. Net on karke refresh karo.</p><button onclick="location.reload()" style="margin-top:14px;padding:12px 22px;border:0;border-radius:999px;background:#047857;color:#fff;font-weight:700;cursor:pointer">Refresh karo</button></div>'}},8000);</script>
     <script type="module">
       import * as ReactModule from 'react';
       import { createRoot } from 'react-dom/client';
