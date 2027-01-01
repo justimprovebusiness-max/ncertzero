@@ -1820,6 +1820,10 @@ exports.RevisionNotesHub = RevisionNotesHub;
               <input id="bioSetAllowFb" type="checkbox" class="rounded accent-indigo-600" />
               <span>Allow free offline voice fallback if API quota/credits run out</span>
             </label>
+            <label class="flex items-center gap-2 text-[11.5px] font-bold cursor-pointer">
+              <input id="bioSetApiToggle" type="checkbox" class="rounded accent-emerald-600 w-4 h-4" />
+              <span>API ON (AI voice + explanations) — off = device voice only, fully offline</span>
+            </label>
             <button id="bioSetSaveBtn" type="button" class="w-full py-2.5 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-500 transition cursor-pointer">
               Save Voice &amp; AI Settings
             </button>
@@ -1854,6 +1858,8 @@ exports.RevisionNotesHub = RevisionNotesHub;
           document.getElementById('bioSetGeminiKey').value = vc.geminiKey || ai.apiKey || '';
           document.getElementById('bioSetSarvamKey').value = vc.sarvamKey || '';
           document.getElementById('bioSetAllowFb').checked = Boolean(vc.allowOfflineFallback);
+          const apiTgl = document.getElementById('bioSetApiToggle');
+          if (apiTgl) { try { apiTgl.checked = localStorage.getItem('nz_api_enabled_v1') === '1'; } catch (_) {} }
           const eng = vc.voiceEngine || 'gemini';
           document.getElementById('bioSetVoiceStatus').textContent = eng === 'sarvam' ? 'Sarvam Locked' : (eng === 'offline' ? 'Offline Free' : 'Gemini Locked');
         } catch (_) {}
@@ -1910,8 +1916,10 @@ exports.RevisionNotesHub = RevisionNotesHub;
             sarvamFemale: document.getElementById('bioSetSarvamFem').value,
             geminiKey: gKey,
             sarvamKey: sKey,
-            allowOfflineFallback: document.getElementById('bioSetAllowFb').checked
+            allowOfflineFallback: document.getElementById('bioSetAllowFb').checked,
+            apiEnabled: Boolean(document.getElementById('bioSetApiToggle')?.checked)
           };
+          try { localStorage.setItem('nz_api_enabled_v1', next.apiEnabled ? '1' : '0'); } catch (_) {}
           localStorage.setItem(VKEY, JSON.stringify(next));
           if (gKey) {
             const ai = JSON.parse(localStorage.getItem(AIKEY) || '{}');

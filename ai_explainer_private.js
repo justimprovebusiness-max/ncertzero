@@ -7,6 +7,10 @@
   'use strict';
 
   const CFG_KEY = 'pyqzero_private_ai_cfg_v1';
+  // Shared API on/off toggle with the reader. Default OFF: offline answers only, no API calls, no key nagging.
+  function isApiEnabled() {
+    try { return localStorage.getItem('nz_api_enabled_v1') === '1'; } catch (_) { return false; }
+  }
   const DEPRECATED_GEMINI = new Set(['gemini-2.0-flash', 'gemini-1.5-pro', 'gemini-1.5-flash']);
   const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash-lite';
 
@@ -1046,6 +1050,7 @@
   }
 
   async function callGemini(promptText, ctxText) {
+    if (!isApiEnabled()) throw new Error('API is off');
     const preferred = activeModelId(cfg);
     const fallbacks = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.1-flash-lite'];
     const candidates = [preferred, ...fallbacks.filter(m => m !== preferred)];
@@ -1064,6 +1069,7 @@
   }
 
   async function callOpenAI(promptText, ctxText) {
+    if (!isApiEnabled()) throw new Error('API is off');
     const model = activeModelId(cfg);
     const url = (cfg.baseUrl || 'https://api.openai.com/v1/chat/completions').trim();
     const messages = [{ role: 'system', content: SYSTEM_PROMPT }];
@@ -1380,7 +1386,7 @@
 
     const ctx = getCurrentContext();
     const cacheKey = `${(ctx.id || 'global')}::${text.toLowerCase().slice(0, 140)}`;
-    const isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false);
+    const isOffline = !isApiEnabled() || (typeof navigator !== 'undefined' && navigator.onLine === false);
 
     // 1. Instant offline cache or Offline NCERT Brain if offline
     if (isOffline) {
@@ -1399,8 +1405,8 @@
     if (!cfg.apiKey) {
       document.getElementById('pzAiInput').value = '';
       chatHistory.push({ role: 'user', text });
-      chatHistory.push({ role: 'assistant', text: buildOfflineNcertReply(text, ctx), model: 'Offline NCERT Brain Pro (Add API key for Live Gemini)' });
-      settingsOpen = true;
+      chatHistory.push({ role: 'assistant', text: buildOfflineNcertReply(text, ctx), model: 'Offline NCERT Brain Pro' });
+      if (isApiEnabled()) settingsOpen = true;
       document.getElementById('pzAiSettingsPanel').classList.remove('hidden');
       renderMessages({ animateIdx: chatHistory.length - 1, scrollToLatestStart: true });
       return;
@@ -1446,14 +1452,14 @@
     const lbl = document.getElementById('pzAiContextLabel');
     if (lbl) lbl.textContent = ctx.label;
     syncSettingsUI();
-    if (!cfg.apiKey) {
+    if (isApiEnabled() && !cfg.apiKey) {
       settingsOpen = true;
       document.getElementById('pzAiSettingsPanel').classList.remove('hidden');
     }
     renderMessages();
     document.getElementById('pzAiOverlay').classList.remove('hidden');
     document.getElementById('pzAiDrawer').classList.remove('pz-closed');
-    if (autoPrompt && cfg.apiKey) sendPrompt(autoPrompt);
+    if (autoPrompt && cfg.apiKey && isApiEnabled()) sendPrompt(autoPrompt);
   }
 
   function closeDrawer() {

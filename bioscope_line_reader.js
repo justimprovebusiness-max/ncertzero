@@ -1180,7 +1180,17 @@
     try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
   }
 
+  // API on/off toggle: default OFF. OFF = device voice + offline explanations only, no API calls, no key nagging.
+  const API_TOGGLE_KEY = 'nz_api_enabled_v1';
+  function isApiEnabled() {
+    try { return localStorage.getItem(API_TOGGLE_KEY) === '1'; } catch (_) { return false; }
+  }
+  function setApiEnabled(on) {
+    try { localStorage.setItem(API_TOGGLE_KEY, on ? '1' : '0'); } catch (_) {}
+  }
+
   function getGeminiKey() {
+    if (!isApiEnabled()) return '';
     try {
       const vc = JSON.parse(localStorage.getItem('ncertzero_voice_cfg_v1') || '{}');
       if (vc && vc.geminiKey && vc.geminiKey.trim()) return vc.geminiKey.trim();
@@ -1298,6 +1308,7 @@
   const inFlightTopicBatch = new Set();
 
   async function callGeminiFast(prompt, apiKey, timeoutMs = 7000) {
+    if (!isApiEnabled() || !apiKey) return '';
     const primary = getActiveGeminiModel();
     const candidates = Array.from(new Set([
       cachedFastGeminiModel,
@@ -1335,6 +1346,7 @@
   }
 
   async function prefetchTopicExplanations(ch, topic) {
+    if (!isApiEnabled()) return;
     if (!ch || !topic || !Array.isArray(topic.lines) || !topic.lines.length) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     const apiKey = getGeminiKey();
@@ -1404,6 +1416,7 @@
     if (cache[cacheKey]) return stripMarkdownSymbols(cache[cacheKey]);
     if (inFlightExplain.has(cacheKey)) return inFlightExplain.get(cacheKey);
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+    if (!isApiEnabled()) return null;
     const apiKey = getGeminiKey();
     if (!apiKey) return null;
 
@@ -1980,13 +1993,31 @@
   function getAiVoiceConfig() {
     try {
       const vc = JSON.parse(localStorage.getItem(STORAGE_KEY_VOICE) || '{}');
+      // Respect what the student saved in BioScope/Home settings (provider + keys).
+      // Previously this hardcoded 'offline' and dropped every saved key, so API voice could never work.
+      let provider = vc.provider || vc.voiceEngine || '';
+      if (!['offline', 'gemini', 'sarvam', 'elevenlabs', 'openai'].includes(provider)) {
+        provider = vc.geminiKey ? 'gemini' : (vc.sarvamKey ? 'sarvam' : 'offline');
+      }
+      if (!isApiEnabled()) provider = 'offline';
       const baseCfg = {
-        provider: 'offline',
-        voiceEngine: 'offline',
-        audioCdnBase: '',
+        ...vc,
+        provider,
+        voiceEngine: provider,
+        apiEnabled: isApiEnabled(),
+        geminiKey: vc.geminiKey || '',
+        sarvamKey: vc.sarvamKey || '',
+        elevenlabsKey: vc.elevenlabsKey || '',
+        elevenlabsVoiceId: vc.elevenlabsVoiceId || '',
+        openaiKey: vc.openaiKey || '',
+        openaiVoice: vc.openaiVoice || 'nova',
+        geminiFemale: vc.geminiFemale || 'Aoede',
+        sarvamFemale: vc.sarvamFemale || 'ishita',
+        sarvamSpeaker: vc.sarvamSpeaker || 'shubh',
+        audioCdnBase: vc.audioCdnBase || DEFAULT_AUDIO_CDN_BASE,
         offlineMaleVoice: vc.offlineMaleVoice || 'auto',
         offlineFemaleVoice: vc.offlineFemaleVoice || 'auto',
-        allowOfflineFallback: true,
+        allowOfflineFallback: vc.allowOfflineFallback !== false,
         maxCacheEntries: 150,
       };
       if (typeof window !== 'undefined' && window.__tmpVoiceOverride) {
@@ -1994,11 +2025,17 @@
       }
       return baseCfg;
     } catch (_) {
-      return { provider: 'offline', voiceEngine: 'offline', audioCdnBase: '', offlineMaleVoice: 'auto', offlineFemaleVoice: 'auto', allowOfflineFallback: true, maxCacheEntries: 150 };
+      return { provider: 'offline', voiceEngine: 'offline', apiEnabled: false, audioCdnBase: '', offlineMaleVoice: 'auto', offlineFemaleVoice: 'auto', allowOfflineFallback: true, maxCacheEntries: 150 };
     }
   }
   function saveAiVoiceConfig(next) {
-    try { localStorage.setItem(STORAGE_KEY_VOICE, JSON.stringify(next)); } catch (_) {}
+    // Merge instead of overwrite so saving device voices never wipes saved API keys/provider.
+    try {
+      const prev = JSON.parse(localStorage.getItem(STORAGE_KEY_VOICE) || '{}');
+      const merged = { ...prev, ...(next || {}) };
+      if (merged.apiEnabled !== undefined) setApiEnabled(Boolean(merged.apiEnabled));
+      localStorage.setItem(STORAGE_KEY_VOICE, JSON.stringify(merged));
+    } catch (_) {}
   }
 
   // --- v2 IndexedDB Audio Cache (LRU 150 clips) ---
@@ -2070,6 +2107,7 @@
   }
 
   async function fetchCdnAudioUrl(clipMeta, isHindi) {
+    if (!isApiEnabled()) return null;
     if (!clipMeta || !clipMeta.chId || !clipMeta.topicCode || clipMeta.lineIdx === undefined) return null;
     const cfg = getAiVoiceConfig();
     if (cfg.voiceEngine !== 'gemini' || !cfg.audioCdnBase) return null;
@@ -2100,6 +2138,7 @@
   }
 
   function prefetchNextLineAudio(clipMeta) {
+    if (!isApiEnabled()) return;
     if (!clipMeta || !clipMeta.chId || !clipMeta.topicCode) return;
     const nextMeta = { chId: clipMeta.chId, topicCode: clipMeta.topicCode, lineIdx: clipMeta.lineIdx + 1 };
     const { ch, topic } = getActiveContextSilent(clipMeta.chId, state.topicIdx);
@@ -2147,6 +2186,7 @@
   }
 
   async function fetchNeuralTtsUrl(text, isHindi, clipMeta) {
+    if (!isApiEnabled()) return null;
     const normalized = normalizeBioSpeechText(text || '', isHindi);
     if (!normalized) return null;
     const dedupKey = `${isHindi ? 'hi' : 'en'}:${normalized}`;
@@ -2363,6 +2403,7 @@
     speed: 1.0,
     voices: [],
     audioEl: null,
+    paused: false,
     _activeUtterance: null,
     _keepAliveTimer: null,
     runToken: 0,
@@ -2370,7 +2411,9 @@
       if (!('speechSynthesis' in window)) return;
       const load = () => { this.voices = window.speechSynthesis.getVoices() || []; };
       load();
-      window.speechSynthesis.onvoiceschanged = load;
+      // addEventListener, not onvoiceschanged assignment, so other screens' handlers are not clobbered
+      try { window.speechSynthesis.addEventListener('voiceschanged', load); }
+      catch (_) { window.speechSynthesis.onvoiceschanged = load; }
     },
     getAvailableVoices() {
       if (!this.voices || !this.voices.length) {
@@ -2416,8 +2459,21 @@
         .sort((a, b) => b.score - a.score);
       return scored.length ? scored[0].v : null;
     },
+    pause() {
+      if (!this.playing || this.paused) return;
+      this.paused = true;
+      try { window.speechSynthesis.pause(); } catch (_) {}
+      if (this.audioEl) { try { this.audioEl.pause(); } catch (_) {} }
+    },
+    resume() {
+      if (!this.playing || !this.paused) return;
+      this.paused = false;
+      try { window.speechSynthesis.resume(); } catch (_) {}
+      if (this.audioEl) { const p = this.audioEl.play(); if (p && p.catch) p.catch(() => {}); }
+    },
     stop() {
       this.playing = false;
+      this.paused = false;
       this.runToken += 1;
       if (this._keepAliveTimer) {
         clearInterval(this._keepAliveTimer);
@@ -2493,7 +2549,7 @@
         }
 
         const hasDevanagari = /[\u0900-\u097F]/.test(raw);
-        const effectiveLang = (role === 'female' && !hasDevanagari) ? 'en-IN' : (langPref || 'en-IN');
+        const effectiveLang = hasDevanagari ? 'hi-IN' : (langPref || 'en-IN');
         const malePicked = this.pickVoice('en-IN', 'male');
         const v = role === 'female'
           ? (this.pickVoice(effectiveLang, 'female', malePicked ? malePicked.name : null) || this.pickVoice('en-IN', 'female', malePicked ? malePicked.name : null))
@@ -2539,7 +2595,7 @@
           this._keepAliveTimer = setInterval(() => {
             if (!this.playing || token !== this.runToken) { clearKeepAlive(); return; }
             try {
-              if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+              if (!this.paused && window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
                 window.speechSynthesis.pause();
                 window.speechSynthesis.resume();
               }
@@ -2578,12 +2634,65 @@
             window.speechSynthesis.speak(u);
           } catch (_) {
             finish(false);
+            return;
           }
+          // Watchdog: some Android TTS engines never fire onend. Estimate duration
+          // and move on rather than leaving the reader stuck on one line forever.
+          const estMs = Math.min(60000, Math.max(9000, (seg.length / (13 * baseRate)) * 1000 + 7000));
+          let waited = 0;
+          const wd = setInterval(() => {
+            if (chunkDone || settled || !this.playing || token !== this.runToken) { clearInterval(wd); return; }
+            if (this.paused) return;
+            waited += 1000;
+            let speaking = false;
+            try { speaking = window.speechSynthesis.speaking || window.speechSynthesis.pending; } catch (_) {}
+            if ((waited > 2500 && !speaking) || waited > estMs) {
+              clearInterval(wd);
+              if (!chunkDone && !settled) {
+                chunkDone = true;
+                clearKeepAlive();
+                idx += 1;
+                retried = false;
+                setTimeout(speakNext, 120);
+              }
+            }
+          }, 1000);
         };
 
-        // 110ms settle buffer after any prior cancel() so Android TTS never drops the utterance
-        setTimeout(speakNext, 110);
+        // Settle buffer after any prior cancel() so Android TTS never drops the utterance;
+        // also wait a beat for the async voice list if it has not loaded yet.
+        if (!this.getAvailableVoices().length && 'speechSynthesis' in window) {
+          let tries = 0;
+          const waitVoices = () => {
+            tries += 1;
+            if (settled || !this.playing || token !== this.runToken) return;
+            if (this.getAvailableVoices().length || tries > 8) { setTimeout(speakNext, 60); return; }
+            setTimeout(waitVoices, 120);
+          };
+          setTimeout(waitVoices, 110);
+        } else {
+          setTimeout(speakNext, 160);
+        }
       });
+    },
+    async speakSmart(text, isHindi, rate, token, role, clipMeta) {
+      // API ON: try neural voice briefly, always fall back to reliable device voice.
+      // API OFF: device voice only, zero network.
+      if (isApiEnabled()) {
+        try {
+          const url = await Promise.race([
+            fetchNeuralTtsUrl(text, isHindi, clipMeta),
+            new Promise((r) => setTimeout(() => r(null), 3500)),
+          ]);
+          if (url && this.playing && token === this.runToken) {
+            const ok = await this.playAudioUrl(url, rate, token);
+            if (ok) return true;
+            if (!this.playing || token !== this.runToken) return false;
+          }
+        } catch (_) {}
+      }
+      if (!this.playing || token !== this.runToken) return false;
+      return this.speakUtterance(text, isHindi ? 'hi-IN' : 'en-IN', rate, token, role);
     },
     async speakLineAndExplain(engText, getHinText, onPhase, onDone, clipMeta) {
       this.stop();
@@ -2595,7 +2704,7 @@
         .then((t) => hinglishToDevanagariForSpeech(cleanForSpeech(t || '', true)))
         .catch(() => '');
       lastVoiceBadge = 'Built-in Auto';
-      const engSpoken = await this.speakUtterance(spokenEng, 'en-IN', this.speed, token, 'male');
+      const engSpoken = await this.speakSmart(spokenEng, false, this.speed, token, 'male', clipMeta);
       if (!this.playing || token !== this.runToken) return;
       if (!engSpoken) {
         this.stop();
@@ -2609,7 +2718,7 @@
         return;
       }
       if (onPhase) onPhase('explaining');
-      const hinSpoken = await this.speakUtterance(latestHin, 'en-IN', Math.min(1.4, this.speed * 1.03), token, 'female');
+      const hinSpoken = await this.speakSmart(latestHin, true, Math.min(1.4, this.speed * 1.03), token, 'female', clipMeta);
       if (!this.playing || token !== this.runToken) return;
       if (!hinSpoken) {
         this.stop();
@@ -2641,7 +2750,21 @@
     testAnswers: {},
     clozeRevealed: {},
     liveExplainText: '',
+    showContents: false,
+    showSettings: false,
+    dockCollapsed: (() => { try { return localStorage.getItem('nz_lbl_dock_collapsed') === '1'; } catch (_) { return false; } })(),
   };
+
+  function goToTopic(nextIdx, autoPlay) {
+    const { topics } = getActiveContext();
+    if (nextIdx < 0 || nextIdx >= topics.length) return;
+    speech.stop();
+    state.topicIdx = nextIdx; state.activeLine = 0; state.maxRevealedLine = 0;
+    state.trapIdx = 0; state.trapAnswer = null; state.testAnswers = {}; state.clozeRevealed = {}; state.liveExplainText = '';
+    state.showContents = false;
+    if (autoPlay && state.mode === 'zero' && state.tab === 'read') playCurrentLine(true);
+    else renderModal();
+  }
 
   // ============================================================
   // v11.0 — Weak Lines Engine + Font Controls + Context
@@ -2727,7 +2850,9 @@
     state.maxRevealedLine = Math.max(state.maxRevealedLine, idx);
 
     const hasCurated = Boolean(CURATED_HINGLISH[topic.code] && CURATED_HINGLISH[topic.code][idx]);
-    const hasGemini = Boolean(getGeminiKey());
+    const hasGemini = isApiEnabled() && Boolean(getGeminiKey());
+    const metaForLine = (CURATED_META[topic.code] && CURATED_META[topic.code][idx]) || (topic.meta && topic.meta[idx]);
+    const offlineExplain = buildOfflineHinglish(eng, metaForLine, topic.code, idx);
     const cacheKey = `${ch.id}_${topic.code}_${idx}`;
     const existingCache = getSavedJson(STORAGE_KEY_AI_CACHE, {})[cacheKey];
 
@@ -2739,7 +2864,8 @@
     } else if (hasGemini) {
       state.liveExplainText = 'Generating NEET explanation...';
     } else {
-      state.liveExplainText = 'Add your Gemini API key in ⚙ Voice for real line-by-line AI explanations.';
+      // API off / no key: calm offline explanation, never nag for a key
+      state.liveExplainText = offlineExplain;
     }
     renderModal();
 
@@ -2752,7 +2878,8 @@
           }
           return aiTxt || '';
         })
-      : Promise.resolve(hasCurated ? CURATED_HINGLISH[topic.code][idx] : '');
+      : Promise.resolve(hasCurated ? CURATED_HINGLISH[topic.code][idx]
+          : (existingCache ? stripMarkdownSymbols(existingCache) : offlineExplain));
 
     if (hasGemini) {
       prefetchTopicExplanations(ch, topic).catch(() => {});
@@ -2765,7 +2892,7 @@
       eng,
       async () => {
         const resolved = await aiExplainPromise;
-        return resolved || (hasCurated ? CURATED_HINGLISH[topic.code][idx] : '');
+        return resolved || (hasCurated ? CURATED_HINGLISH[topic.code][idx] : offlineExplain);
       },
       (phase) => {
         state.phase = phase;
@@ -3011,53 +3138,48 @@
       ? ' <span class="lbl-wave-badge"><span class="lbl-wave-bar"></span><span class="lbl-wave-bar"></span><span class="lbl-wave-bar"></span><span class="lbl-wave-bar"></span><span class="lbl-wave-bar"></span></span>'
       : '';
 
+    const apiOn = isApiEnabled();
+    const contentsHtml = state.showContents ? `
+      <div class="lbl-sheet-wrap" id="lbl-contents-wrap">
+        <div class="lbl-sheet" role="dialog" aria-label="Contents">
+          <div class="lbl-sheet-head"><span>Contents</span><button class="lbl-icon-btn" id="lbl-contents-close" aria-label="Close contents">✕</button></div>
+          <select class="lbl-select" id="lbl-ch-sel" aria-label="Select Chapter">
+            <optgroup label="Class 11 Biology">
+              ${chapters.filter((c) => c.cls === 11).map((c) => `<option value="${c.id}" ${c.id === ch.id ? 'selected' : ''}>${isChapterLocked(c.id) ? '🔒 ' : ''}Class 11 · Ch ${c.newNum} — ${escapeHtml(c.title)}</option>`).join('')}
+            </optgroup>
+            <optgroup label="Class 12 Biology">
+              ${chapters.filter((c) => c.cls === 12).map((c) => `<option value="${c.id}" ${c.id === ch.id ? 'selected' : ''}>${isChapterLocked(c.id) ? '🔒 ' : ''}Class 12 · Ch ${c.newNum} — ${escapeHtml(c.title)}</option>`).join('')}
+            </optgroup>
+          </select>
+          <div class="lbl-topic-list">
+            ${topics.map((t, ti) => `<button class="lbl-topic-row ${ti === state.topicIdx ? 'active' : ''}" data-topic-idx="${ti}"><span class="lbl-topic-code">${escapeHtml(t.code || '')}</span><span class="lbl-topic-name">${escapeHtml(t.title || '')}</span>${ti === state.topicIdx ? '<span>●</span>' : ''}</button>`).join('')}
+          </div>
+        </div>
+      </div>` : '';
+    const settingsHtml = state.showSettings ? `
+      <div class="lbl-sheet-wrap" id="lbl-settings-wrap">
+        <div class="lbl-sheet" role="dialog" aria-label="Reading settings">
+          <div class="lbl-sheet-head"><span>Reading settings</span><button class="lbl-icon-btn" id="lbl-settings-close" aria-label="Close settings">✕</button></div>
+          <div class="lbl-set-row"><span>Font size</span><span class="lbl-font-ctrl"><button class="lbl-font-btn" id="lbl-font-dec" title="Decrease font">A−</button><button class="lbl-font-btn" id="lbl-font-inc" title="Increase font">A+</button></span></div>
+          <div class="lbl-set-row"><span>Theme</span><button class="lbl-theme-btn" id="lbl-theme-toggle" title="Toggle Dark / Light">${modal.classList.contains('lbl-dark') ? '☀️' : '🌙'}</button></div>
+          <div class="lbl-set-row"><span>Mode</span><button class="lbl-mode-pill" id="lbl-mode-toggle">${state.mode === 'zero' ? 'With Zero' : 'On my own'}</button></div>
+          <div class="lbl-set-row"><span>API (AI voice + explanations)<br><small>${apiOn ? 'On — uses your API key if saved' : 'Off — device voice, fully offline'}</small></span>
+            <button class="lbl-switch ${apiOn ? 'on' : ''}" id="lbl-api-toggle" role="switch" aria-checked="${apiOn}" aria-label="API on or off"><span class="lbl-switch-knob"></span></button></div>
+          <button class="lbl-big-read-btn" id="lbl-voice-btn" style="width:100%;margin-top:6px;">🎙 Voice &amp; API setup</button>
+        </div>
+      </div>` : '';
+
     modal.innerHTML = `
       <div class="lbl-topbar">
         <div class="lbl-topbar-inner">
-          <div class="lbl-topbar-left">
-            <button class="lbl-back-btn" id="lbl-close" aria-label="Back">←</button>
-            <div class="lbl-title-wrap">
-              <div class="lbl-title">${escapeHtml(ch.title)}</div>
-              <div class="lbl-sub">Class ${ch.cls} · Ch ${ch.newNum} · Page ${state.topicIdx + 1}/${topics.length} · Line ${curLine + 1}/${total}</div>
-            </div>
+          <button class="lbl-back-btn" id="lbl-close" aria-label="Back">←</button>
+          <div class="lbl-title-wrap">
+            <div class="lbl-title">${escapeHtml(topic.code || '')} ${escapeHtml(topic.title || ch.title)}</div>
+            <div class="lbl-sub">Class ${ch.cls} · Ch ${ch.newNum} · Topic ${state.topicIdx + 1}/${topics.length} · Line ${curLine + 1}/${total}</div>
           </div>
-          <div class="lbl-topbar-right">
-            <div class="lbl-font-ctrl">
-              <button class="lbl-font-btn" id="lbl-font-dec" title="Decrease font">A−</button>
-              <button class="lbl-font-btn" id="lbl-font-inc" title="Increase font">A+</button>
-            </div>
-            <button class="lbl-theme-btn" id="lbl-theme-toggle" title="Toggle Dark / Light">${modal.classList.contains('lbl-dark') ? '☀️' : '🌙'}</button>
-            <button class="lbl-import-btn" id="lbl-voice-btn" title="Studio Voice Engine">⚙ Voice</button>
-            <button class="lbl-mode-pill" id="lbl-mode-toggle">≡ ${state.mode === 'zero' ? 'With Zero' : 'On my own'}</button>
-          </div>
+          <button class="lbl-icon-btn" id="lbl-contents-btn" aria-label="Contents" title="Contents">☰</button>
+          <button class="lbl-icon-btn" id="lbl-settings-btn" aria-label="Reading settings" title="Reading settings">⚙</button>
         </div>
-      </div>
-
-      <div class="lbl-selectors">
-        <div class="lbl-selectors-inner">
-          <select class="lbl-select" id="lbl-ch-sel" aria-label="Select Chapter">
-            <optgroup label="Class 11 Biology">
-              ${chapters.filter((c) => c.cls === 11).map((c) => {
-                const lockIcon = isChapterLocked(c.id) ? '🔒 ' : '';
-                return `<option value="${c.id}" ${c.id === ch.id ? 'selected' : ''}>${lockIcon}Class 11 · Ch ${c.newNum} — ${escapeHtml(c.title)}</option>`;
-              }).join('')}
-            </optgroup>
-            <optgroup label="Class 12 Biology">
-              ${chapters.filter((c) => c.cls === 12).map((c) => {
-                const lockIcon = isChapterLocked(c.id) ? '🔒 ' : '';
-                return `<option value="${c.id}" ${c.id === ch.id ? 'selected' : ''}>${lockIcon}Class 12 · Ch ${c.newNum} — ${escapeHtml(c.title)}</option>`;
-              }).join('')}
-            </optgroup>
-          </select>
-          <div class="lbl-page-pill">
-            <button class="lbl-ctrl-btn" id="lbl-page-prev" ${state.topicIdx <= 0 ? 'disabled style="opacity:0.4;cursor:default;"' : ''} title="Previous Page">‹</button>
-            <span style="font-size:11.5px;font-weight:800;color:var(--lbl-ink2);white-space:nowrap;padding:0 6px;">Page ${state.topicIdx + 1}/${topics.length}</span>
-            <button class="lbl-ctrl-btn" id="lbl-page-next" ${state.topicIdx + 1 >= topics.length ? 'disabled style="opacity:0.4;cursor:default;"' : ''} title="Next Page">›</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="lbl-tabs-row">
         <div class="lbl-tabs-inner">
           <div class="lbl-tabs">
             <button class="lbl-tab ${state.tab === 'read' ? 'active' : ''}" data-tab="read">Read ${curLine + 1}/${total}</button>
@@ -3065,21 +3187,23 @@
             <button class="lbl-tab ${state.tab === 'test' ? 'active' : ''}" data-tab="test">Test</button>
             <button class="lbl-tab ${state.tab === 'weak' ? 'active' : ''}" data-tab="weak">Weak (${weakState.getCount()})</button>
           </div>
-          <div class="lbl-xp-pill">⚡ ${state.xp} XP</div>
+          <div class="lbl-xp-pill">⚡ ${state.xp}</div>
         </div>
+        <div class="lbl-progress-inner">${segsHtml}</div>
       </div>
 
-      <div class="lbl-progress-strip"><div class="lbl-progress-inner">${segsHtml}</div></div>
-
       <div class="lbl-body" id="lbl-scroll-body">${bodyHtml}</div>
+      ${contentsHtml}
+      ${settingsHtml}
 
       ${showDock ? `
-        <div class="lbl-dock">
+        <div class="lbl-dock ${state.dockCollapsed ? 'collapsed' : ''}">
           <div class="lbl-dock-inner">
+            ${state.dockCollapsed ? '' : `
             <div class="lbl-bubble">
               <div class="lbl-bubble-tag" id="lbl-phase-tag">${escapeHtml(state.mode === 'self' ? 'ON MY OWN' : (`NCERT · LINE ${curLine + 1}` + (lastVoiceBadge && speech.playing ? ` · ${lastVoiceBadge}` : '')))}${waveHtml}</div>
               <div id="lbl-explain-txt">${escapeHtml(curExplain)}</div>
-            </div>
+            </div>`}
             <div class="lbl-controls">
               ${state.mode === 'self' ? `
                 <button class="lbl-ctrl-btn" id="lbl-self-prev" ${state.topicIdx <= 0 ? 'disabled style="opacity:0.4;cursor:default;"' : ''}>‹ Prev</button>
@@ -3089,11 +3213,12 @@
                 <button class="lbl-ctrl-btn" id="lbl-speed">${speech.speed}×</button>
                 <div class="lbl-transport">
                   <button class="lbl-ctrl-btn" id="lbl-prev" aria-label="Previous line">⏮</button>
-                  <button class="lbl-play-btn" id="lbl-play" aria-label="Play or Pause">${speech.playing ? '❚❚' : '▶'}</button>
+                  <button class="lbl-play-btn" id="lbl-play" aria-label="Play or Pause">${speech.playing && !speech.paused ? '❚❚' : '▶'}</button>
                   <button class="lbl-ctrl-btn" id="lbl-next" aria-label="Next line">⏭</button>
                 </div>
                 <button class="lbl-ctrl-btn" id="lbl-explain-again">↻ Explain</button>
               `}
+              <button class="lbl-icon-btn" id="lbl-dock-toggle" aria-label="${state.dockCollapsed ? 'Show explanation' : 'Hide explanation'}" title="${state.dockCollapsed ? 'Show explanation' : 'Hide explanation'}">${state.dockCollapsed ? '▴' : '▾'}</button>
             </div>
           </div>
         </div>` : ''}
@@ -3151,6 +3276,7 @@
       state.chapterId = e.target.value;
       state.topicIdx = 0; state.activeLine = 0; state.maxRevealedLine = 0;
       state.trapIdx = 0; state.trapAnswer = null; state.testAnswers = {}; state.clozeRevealed = {}; state.liveExplainText = '';
+      state.showContents = false;
       renderModal();
     });
 
@@ -3192,21 +3318,65 @@
     });
 
     modal.querySelector('#lbl-play')?.addEventListener('click', () => {
-      if (speech.playing) { speech.stop(); renderModal(); }
+      if (speech.playing && !speech.paused) { speech.pause(); renderModal(); }
+      else if (speech.playing && speech.paused) { speech.resume(); renderModal(); }
       else { playCurrentLine(true); }
     });
+    modal.querySelector('#lbl-contents-btn')?.addEventListener('click', () => { state.showContents = true; state.showSettings = false; renderModal(); });
+    modal.querySelector('#lbl-contents-close')?.addEventListener('click', () => { state.showContents = false; renderModal(); });
+    modal.querySelector('#lbl-settings-btn')?.addEventListener('click', () => { state.showSettings = true; state.showContents = false; renderModal(); });
+    modal.querySelector('#lbl-settings-close')?.addEventListener('click', () => { state.showSettings = false; renderModal(); });
+    modal.querySelector('#lbl-contents-wrap')?.addEventListener('click', (e) => { if (e.target.id === 'lbl-contents-wrap') { state.showContents = false; renderModal(); } });
+    modal.querySelector('#lbl-settings-wrap')?.addEventListener('click', (e) => { if (e.target.id === 'lbl-settings-wrap') { state.showSettings = false; renderModal(); } });
+    modal.querySelectorAll('[data-topic-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => goToTopic(Number(btn.dataset.topicIdx), false));
+    });
+    modal.querySelector('#lbl-api-toggle')?.addEventListener('click', () => {
+      const next = !isApiEnabled();
+      setApiEnabled(next);
+      if (!next) speech.stop();
+      renderModal();
+    });
+    modal.querySelector('#lbl-dock-toggle')?.addEventListener('click', () => {
+      state.dockCollapsed = !state.dockCollapsed;
+      try { localStorage.setItem('nz_lbl_dock_collapsed', state.dockCollapsed ? '1' : '0'); } catch (_) {}
+      renderModal();
+    });
+    // Swipe left/right = next/prev topic; keyboard arrows/space on desktop. Bound once on the persistent modal.
+    if (!modal.dataset.lblNavBound) {
+      modal.dataset.lblNavBound = '1';
+      let tx = 0, ty = 0, tt = 0;
+      modal.addEventListener('touchstart', (e) => {
+        const t = e.changedTouches && e.changedTouches[0];
+        if (t) { tx = t.clientX; ty = t.clientY; tt = Date.now(); }
+      }, { passive: true });
+      modal.addEventListener('touchend', (e) => {
+        if (!state.open || state.showContents || state.showSettings) return;
+        const t = e.changedTouches && e.changedTouches[0];
+        if (!t) return;
+        const dx = t.clientX - tx, dy = t.clientY - ty;
+        if (Date.now() - tt > 600 || Math.abs(dx) < 70 || Math.abs(dy) > 60) return;
+        if (e.target.closest && e.target.closest('.lbl-dock,.lbl-topbar,.lbl-sheet-wrap,select,button')) return;
+        goToTopic(state.topicIdx + (dx < 0 ? 1 : -1), false);
+      }, { passive: true });
+      document.addEventListener('keydown', (e) => {
+        if (!state.open) return;
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+        if (e.key === 'ArrowRight') goToTopic(state.topicIdx + 1, false);
+        else if (e.key === 'ArrowLeft') goToTopic(state.topicIdx - 1, false);
+        else if (e.key === ' ' && state.tab === 'read' && state.mode === 'zero') {
+          e.preventDefault();
+          if (speech.playing && !speech.paused) speech.pause();
+          else if (speech.playing && speech.paused) speech.resume();
+          else playCurrentLine(true);
+          renderModal();
+        }
+      });
+    }
     modal.querySelector('#lbl-switch-play')?.addEventListener('click', () => { state.mode = 'zero'; playCurrentLine(true); });
 
-    const goToPage = (nextIdx, autoPlay) => {
-      if (nextIdx < 0 || nextIdx >= topics.length) return;
-      speech.stop();
-      state.topicIdx = nextIdx; state.activeLine = 0; state.maxRevealedLine = 0;
-      state.trapIdx = 0; state.trapAnswer = null; state.testAnswers = {}; state.clozeRevealed = {}; state.liveExplainText = '';
-      if (autoPlay && state.mode === 'zero' && state.tab === 'read') playCurrentLine(true);
-      else renderModal();
-    };
-    modal.querySelector('#lbl-page-prev')?.addEventListener('click', () => goToPage(state.topicIdx - 1, false));
-    modal.querySelector('#lbl-page-next')?.addEventListener('click', () => goToPage(state.topicIdx + 1, false));
+    const goToPage = goToTopic;
     modal.querySelector('#lbl-self-prev')?.addEventListener('click', () => goToPage(state.topicIdx - 1, false));
     modal.querySelector('#lbl-self-next')?.addEventListener('click', () => goToPage(state.topicIdx + 1, false));
 
@@ -3346,15 +3516,38 @@
       <div style="background:${bgCard};color:${textMain};border-radius:20px;max-width:430px;width:100%;max-height:88vh;overflow-y:auto;padding:20px 22px;box-shadow:0 24px 64px rgba(0,0,0,0.45);border:1px solid ${borderCol};font-family:Inter,system-ui,sans-serif;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
           <div>
-            <div style="font-size:15px;font-weight:800;">🎙️ Built-in Voice Setup</div>
-            <div style="font-size:11px;color:${textMuted};margin-top:2px;">100% Offline · Auto Device Engine · Zero API</div>
+            <div style="font-size:15px;font-weight:800;">🎙️ Voice &amp; API Setup</div>
+            <div style="font-size:11px;color:${textMuted};margin-top:2px;">API off = device voice, fully offline. API on = AI voice/explanations with your key.</div>
           </div>
           <button id="nz-v-close" style="border:none;background:${bgSubtle};border-radius:10px;padding:6px 10px;cursor:pointer;font-weight:700;font-size:13px;color:${textMuted};">✕</button>
         </div>
 
         <div style="background:${accentBg};border:1px solid ${accentCol}44;border-radius:12px;padding:9px 12px;margin-bottom:14px;font-size:12px;color:${accentCol};font-weight:600;display:flex;align-items:center;gap:8px;">
           <span style="width:7px;height:7px;border-radius:50%;background:${accentCol};animation:lblDotPulse 2s ease-in-out infinite;"></span>
-          Active: <strong>Built-in Auto (Male Reader + Female Explainer)</strong>
+          Active: <strong id="nz-v-active-label">${isApiEnabled() ? 'API On' : 'Built-in Auto (Male Reader + Female Explainer)'}</strong>
+        </div>
+
+        <div style="margin-bottom:12px;padding:12px;border-radius:12px;background:${bgSubtle};border:1px solid ${borderCol};">
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;font-weight:800;cursor:pointer;">
+            <span>API ${isApiEnabled() ? 'ON' : 'OFF'}<br><small style="font-weight:600;color:${textMuted};">Off karne par koi API call nahi hogi</small></span>
+            <input type="checkbox" id="nz-v-api-toggle" ${isApiEnabled() ? 'checked' : ''} style="width:22px;height:22px;accent-color:${accentCol};cursor:pointer;" />
+          </label>
+          <div style="margin-top:10px;">
+            <label style="display:block;font-size:11px;font-weight:700;color:${textMuted};margin-bottom:4px;">API Voice Provider</label>
+            <select id="nz-v-provider" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid ${borderCol};font-size:12px;background:${bgCard};color:${textMain};font-family:inherit;">
+              <option value="offline">Device voice only</option>
+              <option value="gemini">Gemini</option>
+              <option value="sarvam">Sarvam</option>
+            </select>
+          </div>
+          <div style="margin-top:10px;">
+            <label style="display:block;font-size:11px;font-weight:700;color:${textMuted};margin-bottom:4px;">Gemini API Key</label>
+            <input type="password" id="nz-v-gemini-key" autocomplete="off" placeholder="AIza..." value="${escapeHtml(vc.geminiKey || '')}" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid ${borderCol};font-size:12px;background:${bgCard};color:${textMain};font-family:inherit;" />
+          </div>
+          <div style="margin-top:10px;">
+            <label style="display:block;font-size:11px;font-weight:700;color:${textMuted};margin-bottom:4px;">Sarvam API Key</label>
+            <input type="password" id="nz-v-sarvam-key" autocomplete="off" placeholder="Sarvam key" value="${escapeHtml(vc.sarvamKey || '')}" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid ${borderCol};font-size:12px;background:${bgCard};color:${textMain};font-family:inherit;" />
+          </div>
         </div>
 
         <div style="margin-bottom:12px;padding:12px;border-radius:12px;background:${bgSubtle};border:1px solid ${borderCol};">
@@ -3412,6 +3605,14 @@
     };
     populateOfflineSelects();
     setTimeout(populateOfflineSelects, 250);
+    const provSel = ov.querySelector('#nz-v-provider');
+    if (provSel) provSel.value = ['gemini', 'sarvam'].includes(vc.provider) ? vc.provider : (vc.geminiKey ? 'gemini' : 'offline');
+    ov.querySelector('#nz-v-api-toggle')?.addEventListener('change', (e) => {
+      setApiEnabled(Boolean(e.target.checked));
+      if (!e.target.checked) speech.stop();
+      const lbl = ov.querySelector('#nz-v-active-label');
+      if (lbl) lbl.textContent = e.target.checked ? 'API On' : 'Built-in Auto (Male Reader + Female Explainer)';
+    });
 
     const runOfflineRolePreview = async (role, text) => {
       const prevOv = window.__tmpVoiceOverride;
@@ -3455,8 +3656,14 @@
     });
 
     ov.querySelector('#nz-v-save').onclick = () => {
+      const apiOnNow = Boolean(ov.querySelector('#nz-v-api-toggle')?.checked);
+      setApiEnabled(apiOnNow);
       saveAiVoiceConfig({
-        voiceEngine: 'offline',
+        apiEnabled: apiOnNow,
+        provider: ov.querySelector('#nz-v-provider')?.value || 'offline',
+        voiceEngine: ov.querySelector('#nz-v-provider')?.value || 'offline',
+        geminiKey: (ov.querySelector('#nz-v-gemini-key')?.value || '').trim(),
+        sarvamKey: (ov.querySelector('#nz-v-sarvam-key')?.value || '').trim(),
         offlineMaleVoice: ov.querySelector('#nz-v-off-male')?.value || 'auto',
         offlineFemaleVoice: ov.querySelector('#nz-v-off-female')?.value || 'auto',
         allowOfflineFallback: true
@@ -3468,7 +3675,8 @@
     };
 
     ov.querySelector('#nz-v-clear').onclick = () => {
-      saveAiVoiceConfig({ voiceEngine: 'offline', offlineMaleVoice: 'auto', offlineFemaleVoice: 'auto', allowOfflineFallback: true });
+      // Reset device voices only; keep API toggle + saved keys intact
+      saveAiVoiceConfig({ offlineMaleVoice: 'auto', offlineFemaleVoice: 'auto', allowOfflineFallback: true });
       lastVoiceBadge = 'Built-in Auto';
       speech.stop();
       ov.remove();
@@ -3931,6 +4139,49 @@
       .lbl-mode-pill,.lbl-import-btn,.zb-toggle{min-height:40px;display:inline-flex;align-items:center}
       .lbl-tab{min-height:44px}
       .lbl-topbar,.lbl-tabs{backdrop-filter:none;-webkit-backdrop-filter:none}
+
+      /* Phase 3 declutter: one slim chrome bar, sheets, no vertical text wrap at 360px */
+      #nz-lbl-modal{overflow-x:hidden}
+      .lbl-topbar{padding:8px 10px 6px}
+      .lbl-topbar-inner{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:8px;min-width:0}
+      .lbl-title-wrap{flex:1 1 auto;min-width:0;overflow:hidden}
+      .lbl-title,.lbl-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+      .lbl-sub{font-size:11.5px}
+      .lbl-icon-btn{width:40px;height:40px;min-width:40px;border-radius:12px;border:1px solid var(--lbl-border);background:var(--lbl-bg);color:var(--lbl-ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;font-weight:700;flex-shrink:0;font-family:inherit}
+      .lbl-back-btn{width:40px;height:40px;min-width:40px}
+      .lbl-tabs-inner{max-width:760px;margin:6px auto 0;display:flex;align-items:center;gap:6px;min-width:0}
+      .lbl-tabs{flex:1 1 auto;min-width:0;display:flex}
+      .lbl-tab{flex:1 1 0;min-width:0;padding:6px 4px;font-size:12px;min-height:38px;overflow:hidden;text-overflow:ellipsis}
+      .lbl-xp-pill{flex-shrink:0;padding:4px 8px;font-size:11.5px}
+      .lbl-progress-inner{max-width:760px;margin:6px auto 0;display:flex;gap:3px}
+      .lbl-seg{height:3px}
+      .lbl-body{padding:12px 12px 170px}
+      .lbl-dock.collapsed .lbl-dock-inner{padding:8px 10px}
+      .lbl-controls{gap:6px;min-width:0}
+      .lbl-controls .lbl-ctrl-btn{flex-shrink:0}
+      .lbl-sheet-wrap{position:fixed;inset:0;z-index:10070;background:rgba(9,13,22,.45);display:flex;align-items:flex-end;justify-content:center}
+      .lbl-sheet{background:var(--lbl-card);color:var(--lbl-ink);width:100%;max-width:560px;max-height:82vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:16px;box-sizing:border-box}
+      .lbl-sheet-head{display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:800;margin-bottom:12px}
+      .lbl-sheet .lbl-select{width:100%;box-sizing:border-box;margin-bottom:10px}
+      .lbl-topic-list{display:flex;flex-direction:column;gap:4px}
+      .lbl-topic-row{display:flex;align-items:center;gap:10px;text-align:left;padding:11px 12px;border-radius:12px;border:1px solid var(--lbl-border);background:var(--lbl-bg);color:var(--lbl-ink);cursor:pointer;font-family:inherit;font-size:13px;min-height:44px}
+      .lbl-topic-row.active{border-color:var(--lbl-accent);background:var(--lbl-glow);font-weight:700}
+      .lbl-topic-code{font-weight:800;color:var(--lbl-accent);flex-shrink:0}
+      .lbl-topic-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .lbl-set-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--lbl-hair);font-size:13.5px;font-weight:600}
+      .lbl-set-row small{color:var(--lbl-muted);font-weight:500}
+      .lbl-switch{width:52px;height:30px;min-width:52px;border-radius:999px;border:1px solid var(--lbl-border);background:var(--lbl-hair);position:relative;cursor:pointer;padding:0}
+      .lbl-switch-knob{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:left .18s ease}
+      .lbl-switch.on{background:var(--lbl-accent);border-color:var(--lbl-accent)}
+      .lbl-switch.on .lbl-switch-knob{left:25px}
+      @media (max-width:400px){
+        .lbl-topbar{padding:6px 8px 5px}
+        .lbl-title{font-size:13.5px}
+        .lbl-tab{font-size:11.5px;padding:6px 2px}
+        .lbl-body{padding:10px 10px 165px}
+        .lbl-page-card{padding:16px 14px}
+        .lbl-controls .lbl-ctrl-btn{padding:8px 10px}
+      }
     `;
     document.head.appendChild(style);
   }
@@ -3968,7 +4219,7 @@
     });
   }
 
-  window.NCERTZeroLineReader = { open: openReader, getAiVoiceConfig, saveAiVoiceConfig, getWeakCount: () => weakState.getCount() };
+  window.NCERTZeroLineReader = { open: openReader, getAiVoiceConfig, saveAiVoiceConfig, isApiEnabled, setApiEnabled, getWeakCount: () => weakState.getCount() };
 
   function removeStaleFab() {
     const old = document.getElementById('nz-lbl-fab');
