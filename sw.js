@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ncertzero-private-ai-v13.10-reader-declutter';
+const CACHE_NAME = 'ncertzero-private-ai-v13.11-profile-prices';
 const ASSETS = [
   "./",
   "./index.html",
