@@ -1,0 +1,38 @@
+{
+  "name": "NCERTZero",
+  "short_name": "NCERTZero",
+  "description": "BioScope, ChemScope & PhyScope \u2014 72 NCERT Chapters, 3D Labs, PYQs & Mindmaps",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#faf8f4",
+  "theme_color": "#faf8f4",
+  "icons": [
+    {
+      "src": "icons/icon_192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon_512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon_512_maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "ncertzero-private-ai",
+  "lang": "en-IN",
+  "dir": "ltr",
+  "categories": [
+    "education",
+    "books"
+  ]
+}
