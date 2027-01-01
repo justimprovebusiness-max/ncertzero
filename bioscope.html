@@ -238,6 +238,50 @@ html,body{background-color:var(--nz-p1-bg)!important;color:var(--nz-p1-text)!imp
 .nz-hero-orb{display:none!important}
 #intro-splash .blur-3xl{opacity:.12!important}
 .animate-pulse{animation:none!important}
+/* Intro splash animations ACTIVE (original zip) — Phase-1 calming applies to main UI only, not #intro-splash */
+@keyframes nzSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes nzSpinRev{from{transform:rotate(360deg)}to{transform:rotate(0deg)}}
+@keyframes nzFadeUp{from{opacity:0;transform:translate3d(0,14px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes nzShimmer{from{transform:translate3d(-100%,0,0)}to{transform:translate3d(220%,0,0)}}
+@keyframes nzPulse{0%,100%{transform:scale3d(1,1,1)}50%{transform:scale3d(1.06,1.06,1)}}
+@keyframes bsInstantSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes bsInstantRev{from{transform:rotate(360deg)}to{transform:rotate(0deg)}}
+@keyframes bsInstantFade{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes bsInstantShimmer{from{transform:translateX(-100%)}to{transform:translateX(220%)}}
+@keyframes csOrbit{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes csOrbitRev{from{transform:rotate(360deg)}to{transform:rotate(0deg)}}
+@keyframes csFadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes csShimmer{from{transform:translateX(-100%)}to{transform:translateX(220%)}}
+@keyframes phSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes phSpinRev{from{transform:rotate(360deg)}to{transform:rotate(0deg)}}
+@keyframes phPulseGlow{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+@keyframes phFadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes phShimmer{from{transform:translateX(-100%)}to{transform:translateX(220%)}}
+@keyframes phWave{from{stroke-dashoffset:240}to{stroke-dashoffset:0}}
+#intro-splash .nz-spin{animation:nzSpin 7s linear infinite!important;will-change:transform}
+#intro-splash .nz-spin-rev{animation:nzSpinRev 10s linear infinite!important;will-change:transform}
+#intro-splash .nz-spin-fast{animation:nzSpin 4.8s linear infinite!important;will-change:transform}
+#intro-splash .nz-fade-up{animation:nzFadeUp .65s cubic-bezier(.16,1,.3,1) forwards!important}
+#intro-splash .nz-shimmer{animation:nzShimmer 1.6s ease-in-out infinite!important;will-change:transform}
+#intro-splash .nz-pulse{animation:nzPulse 2.4s ease-in-out infinite!important;will-change:transform}
+#intro-splash .bs-spin{animation:bsInstantSpin 7s linear infinite!important;will-change:transform}
+#intro-splash .bs-spin-rev{animation:bsInstantRev 10s linear infinite!important;will-change:transform}
+#intro-splash .bs-fade{animation:bsInstantFade .6s cubic-bezier(.16,1,.3,1) forwards!important}
+#intro-splash .bs-shimmer{animation:bsInstantShimmer 1.5s ease-in-out infinite!important;will-change:transform}
+#intro-splash .cs-orbit{animation:csOrbit 6s linear infinite!important;will-change:transform}
+#intro-splash .cs-orbit-rev{animation:csOrbitRev 9s linear infinite!important;will-change:transform}
+#intro-splash .cs-fade-up{animation:csFadeUp .65s cubic-bezier(.16,1,.3,1) forwards!important}
+#intro-splash .cs-shimmer{animation:csShimmer 1.6s ease-in-out infinite!important;will-change:transform}
+#intro-splash .ph-spin{animation:phSpin 6s linear infinite!important;will-change:transform}
+#intro-splash .ph-spin[style*="animation-duration"]{animation-duration:4.5s!important}
+#intro-splash .ph-spin-rev{animation:phSpinRev 9s linear infinite!important;will-change:transform}
+#intro-splash .ph-pulse{animation:phPulseGlow 2.4s ease-in-out infinite!important;will-change:transform}
+#intro-splash .ph-fade{animation:phFadeUp .65s cubic-bezier(.16,1,.3,1) forwards!important}
+#intro-splash .ph-shimmer{animation:phShimmer 1.6s ease-in-out infinite!important;will-change:transform}
+#intro-splash .ph-wave{stroke-dasharray:240;animation:phWave 2.2s linear infinite!important}
+#intro-splash .animate-pulse{animation:nzPulse 2.4s ease-in-out infinite!important}
+#intro-splash .blur-3xl{opacity:.4!important}
+
 /* softer shadows everywhere */
 .shadow,.shadow-sm,.shadow-md,.shadow-lg,.shadow-xl,.shadow-2xl,[class*="shadow-["]{box-shadow:var(--nz-p1-shadow)!important}
 /* readable minimum text */
