@@ -17,6 +17,57 @@
   const STORAGE_KEY_PROGRESS = 'nz_bio_lbl_progress_v2';
   const STORAGE_KEY_XP = 'nz_bio_lbl_xp_v2';
 
+  // ---- Unified app theme (one theme everywhere) ----
+  const NZ_THEME_KEY = 'ncertzero_theme_v1';
+  const NZ_THEME_LEGACY = ['bioscope_theme_v1','chemscope_theme_v1','physcope_theme_v1','nz_lbl_theme','ncertzero_theme','theme'];
+  function nzNormTheme(v) {
+    if (v == null) return null;
+    v = String(v).trim();
+    try { const p = JSON.parse(v); if (typeof p === 'string') v = p; } catch (_) {}
+    v = String(v).trim().toLowerCase();
+    return (v === 'dark' || v === 'light') ? v : null;
+  }
+  function nzReadThemeKey(k) { try { return nzNormTheme(localStorage.getItem(k)); } catch (_) { return null; } }
+  function nzGetTheme() {
+    if (window.NZTheme) return window.NZTheme.get();
+    let t = nzReadThemeKey(NZ_THEME_KEY);
+    if (!t) { for (const k of NZ_THEME_LEGACY) { t = nzReadThemeKey(k); if (t) break; } }
+    return t || 'light';
+  }
+  function nzApplyTheme(theme, persist) {
+    const t = nzNormTheme(theme) || 'light';
+    if (window.NZTheme) { if (persist) window.NZTheme.set(t); else window.NZTheme.apply(t, { persist: false }); }
+    else {
+      document.documentElement.classList.toggle('dark', t === 'dark');
+      document.documentElement.dataset.nzTheme = t;
+      if (persist) {
+        try {
+          localStorage.setItem(NZ_THEME_KEY, t);
+          NZ_THEME_LEGACY.forEach((k) => { try { localStorage.setItem(k, (k === 'chemscope_theme_v1' || k === 'physcope_theme_v1') ? JSON.stringify(t) : t); } catch (_) {} });
+        } catch (_) {}
+      }
+    }
+    const modal = document.getElementById('nz-lbl-modal');
+    if (modal) modal.classList.toggle('lbl-dark', t === 'dark');
+    return t;
+  }
+  function nzSyncReaderTheme() { return nzApplyTheme(nzGetTheme(), true); }
+  window.addEventListener('storage', (e) => {
+    if (e.key !== NZ_THEME_KEY && NZ_THEME_LEGACY.indexOf(e.key) === -1) return;
+    const t = nzNormTheme(e.newValue);
+    if (!t) return;
+    nzApplyTheme(t, e.key !== NZ_THEME_KEY);
+    try { if (state && state.open) renderModal(); } catch (_) {}
+  });
+  window.addEventListener('nz-theme-change', (e) => {
+    const t = e && e.detail && e.detail.theme;
+    if (t !== 'dark' && t !== 'light') return;
+    const modal = document.getElementById('nz-lbl-modal');
+    if (modal) modal.classList.toggle('lbl-dark', t === 'dark');
+    try { if (state && state.open) renderModal(); } catch (_) {}
+  });
+
+
   // 6 chapters deleted from Rationalized NCERT (Reprint 2026-27) & NEET UG 2027 syllabus
   const DELETED_SYLLABUS_IDS = new Set([
     'c11-11', // Transport in Plants
@@ -3629,8 +3680,7 @@
 
     modal.querySelector('#lbl-voice-btn')?.addEventListener('click', () => openStudioVoiceModal());
     modal.querySelector('#lbl-theme-toggle')?.addEventListener('click', () => {
-      const nowDark = modal.classList.toggle('lbl-dark');
-      try { localStorage.setItem('nz_lbl_theme', nowDark ? 'dark' : 'light'); } catch (_) {}
+      nzApplyTheme(nzGetTheme() === 'dark' ? 'light' : 'dark', true);
       renderModal();
     });
   }
@@ -3643,7 +3693,7 @@
     const existing = document.getElementById('nz-voice-modal');
     if (existing) existing.remove();
     const modalEl = document.getElementById('nz-lbl-modal');
-    const isDark = !modalEl || modalEl.classList.contains('lbl-dark');
+    const isDark = nzGetTheme() === 'dark';
     const bgCard = isDark ? '#111827' : '#ffffff';
     const bgSubtle = isDark ? '#1f2937' : '#f1f5f9';
     const textMain = isDark ? '#f1f5f9' : '#0f172a';
@@ -4345,12 +4395,7 @@
       if (opts.topicIdx !== undefined) state.topicIdx = Number(opts.topicIdx) || 0;
       if (opts.lineIdx !== undefined) state.activeLine = Number(opts.lineIdx) || 0;
     }
-    try {
-      const savedLbl = localStorage.getItem('nz_lbl_theme');
-      const appTheme = localStorage.getItem('ncertzero_theme_v1') || localStorage.getItem('ncertzero_theme') || localStorage.getItem('theme');
-      const preferDark = savedLbl ? (savedLbl === 'dark') : (appTheme ? appTheme === 'dark' : document.documentElement.classList.contains('dark'));
-      modal.classList.toggle('lbl-dark', preferDark);
-    } catch (_) { modal.classList.remove('lbl-dark'); }
+    try { nzSyncReaderTheme(); } catch (_) { modal.classList.toggle('lbl-dark', document.documentElement.classList.contains('dark')); }
     modal.classList.add('open');
     loadDataPacks().then(() => {
       const packs = window.__NCERT_LBL_PACKS__ || {};

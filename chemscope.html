@@ -3,6 +3,92 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<script id="nz-unified-theme">
+(function () {
+  'use strict';
+  var KEY = 'ncertzero_theme_v1';
+  var LEGACY = ['bioscope_theme_v1','chemscope_theme_v1','physcope_theme_v1','nz_lbl_theme','ncertzero_theme','theme'];
+  var JSON_KEYS = { chemscope_theme_v1: 1, physcope_theme_v1: 1 };
+  function norm(v) {
+    if (v == null) return null;
+    v = String(v).trim();
+    try { var p = JSON.parse(v); if (typeof p === 'string') v = p; } catch (e) {}
+    v = String(v).trim().toLowerCase();
+    return (v === 'dark' || v === 'light') ? v : null;
+  }
+  function read(k) { try { return norm(localStorage.getItem(k)); } catch (e) { return null; } }
+  function persist(t) {
+    try {
+      localStorage.setItem(KEY, t);
+      LEGACY.forEach(function (k) { try { localStorage.setItem(k, JSON_KEYS[k] ? JSON.stringify(t) : t); } catch (e) {} });
+    } catch (e) {}
+  }
+  function apply(t, opts) {
+    t = norm(t) || 'light';
+    opts = opts || {};
+    var root = document.documentElement;
+    var changed = root.dataset.nzTheme !== t || root.classList.contains('dark') !== (t === 'dark');
+    root.classList.toggle('dark', t === 'dark');
+    root.dataset.nzTheme = t;
+    root.style.colorScheme = t;
+    root.style.backgroundColor = t === 'dark' ? '#0c1210' : '#faf8f4';
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta && document.head) { meta = document.createElement('meta'); meta.setAttribute('name', 'theme-color'); document.head.appendChild(meta); }
+    if (meta) meta.setAttribute('content', t === 'dark' ? '#0c1210' : '#faf8f4');
+    if (opts.persist) persist(t);
+    if (changed) { try { window.dispatchEvent(new CustomEvent('nz-theme-change', { detail: { theme: t } })); } catch (e) {} }
+    return t;
+  }
+  function get() { return norm(document.documentElement.dataset.nzTheme) || read(KEY) || 'light'; }
+  window.NZTheme = {
+    key: KEY, legacyKeys: LEGACY.slice(), get: get, apply: apply,
+    set: function (t) { return apply(t, { persist: true }); },
+    toggle: function () { return apply(get() === 'dark' ? 'light' : 'dark', { persist: true }); }
+  };
+  var initial = read(KEY);
+  if (!initial) { for (var i = 0; i < LEGACY.length; i++) { initial = read(LEGACY[i]); if (initial) break; } }
+  apply(initial || 'light', { persist: true });
+  window.addEventListener('storage', function (e) {
+    if (e.key !== KEY && LEGACY.indexOf(e.key) === -1) return;
+    var t = norm(e.newValue);
+    if (t) apply(t, { persist: e.key !== KEY });
+  });
+  window.addEventListener('pageshow', function () { var t = read(KEY); if (t) apply(t, { persist: false }); });
+})();
+</script>
+<style id="nz-unified-theme-css">
+/* One theme for the whole app: html.dark (shared key) drives every screen. */
+html{color-scheme:light;background:#faf8f4}
+html.dark{color-scheme:dark;background:#0c1210}
+body{background-color:var(--nz-p1-bg,#faf8f4)!important;color:var(--nz-p1-text,#1c2420)!important}
+html.dark body{background-color:var(--nz-p1-bg,#0c1210)!important;color:var(--nz-p1-text,#eef5f1)!important}
+#intro-splash{background:var(--nz-p1-bg,#faf8f4)!important;color:var(--nz-p1-text,#1c2420)!important}
+html:not(.dark) #intro-splash .text-white,html:not(.dark) #intro-splash .text-slate-200,html:not(.dark) #intro-splash .text-slate-300\/85{color:var(--nz-p1-text,#1c2420)!important}
+html:not(.dark) #intro-splash button{background:var(--nz-p1-surface,#fff)!important;border-color:var(--nz-p1-border,rgba(28,36,32,.12))!important;color:var(--nz-p1-text,#1c2420)!important}
+html:not(.dark) .bg-\[\#0B1120\],html:not(.dark) .bg-\[\#090E1A\],html:not(.dark) .bg-\[\#0F172A\]{background-color:var(--nz-p1-bg,#faf8f4)!important}
+html:not(.dark) .text-\[\#F8FAFC\]{color:var(--nz-p1-text,#1c2420)!important}
+html.dark .bg-\[\#F8FAFC\]{background-color:var(--nz-p1-bg,#0c1210)!important}
+input,select,textarea{color:var(--nz-p1-text,#1c2420)}
+/* Home header: gear + brand + Sign in/profile + Pro, never overlapping. */
+.nz-header-inner{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.nz-header-left{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto}
+.nz-header-right{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+#brandHomeBtn{flex:0 1 auto;min-width:0}
+#brandHomeBtn img{flex:0 0 auto}
+@media (max-width:639px){
+  .nz-header-inner{padding-left:10px!important;padding-right:10px!important;gap:6px}
+  .nz-header-left{gap:6px}
+  #openSettingsBtn{padding-left:8px!important;padding-right:8px!important;flex:0 0 auto}
+  #brandHomeBtn{gap:6px!important}
+  #brandHomeBtn img{width:32px!important;height:32px!important}
+  #nz-google-auth-btn,#atlas-pro-btn{padding-left:8px!important;padding-right:8px!important;flex:0 0 auto}
+  #net-pill{display:none!important}
+}
+@media (max-width:339px){
+  .nz-signin-label{display:none!important}
+  .nz-header-inner{padding-left:8px!important;padding-right:8px!important}
+}
+</style>
   <title>ChemScope NCERT — Interactive Class 11 & 12 NEET Chemistry Atlas</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -24,7 +110,7 @@
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <style>
-    html, body { background: #0B1120; font-family: 'Inter', -apple-system, sans-serif; margin: 0; -webkit-font-smoothing: antialiased; }
+    html, body { background: #faf8f4; font-family: 'Inter', -apple-system, sans-serif; margin: 0; -webkit-font-smoothing: antialiased; }
     .font-display { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; letter-spacing: -0.02em; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -253,7 +339,7 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
       screen: 'home', // 'home' | 'workspace'
       tab: 'notes',   // 'notes' | 'formulas' | 'pyqs' | 'vsepr' | 'sims' | 'reactions'
       formulaSearch: '',
-      theme: LS.get('chemscope_theme_v1', 'light'),
+      theme: (window.NZTheme ? window.NZTheme.get() : 'light'),
       homeClass: 11,  // 11 | 12
       homeFilter: 'all', // all | Physical | Inorganic | Organic | revised | bookmarked
       homeSearch: '',
@@ -307,9 +393,13 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
     }, 1000);
 
     function applyTheme() {
-      document.documentElement.classList.toggle('dark', STATE.theme === 'dark');
-      LS.set('chemscope_theme_v1', STATE.theme);
+      if (window.NZTheme) window.NZTheme.set(STATE.theme);
+      else document.documentElement.classList.toggle('dark', STATE.theme === 'dark');
     }
+    window.addEventListener('nz-theme-change', (e) => {
+      const th = e && e.detail && e.detail.theme;
+      if ((th === 'dark' || th === 'light') && STATE.theme !== th) { STATE.theme = th; render(); }
+    });
 
     function localDateKey(date = new Date()) {
       const y = date.getFullYear();
@@ -935,8 +1025,9 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
     if (!ov || !gear) return;
 
     function applyTheme(dark) {
-      document.documentElement.classList.toggle('dark', !!dark);
-      try { localStorage.setItem('ncertzero_theme_v1', dark ? 'dark' : 'light'); } catch (_) {}
+      try { STATE.theme = dark ? 'dark' : 'light'; } catch (_) {}
+      if (window.NZTheme) window.NZTheme.set(dark ? 'dark' : 'light');
+      else document.documentElement.classList.toggle('dark', !!dark);
       if (lBtn && dBtn) {
         lBtn.classList.toggle('active', !dark);
         dBtn.classList.toggle('active', !!dark);
@@ -951,8 +1042,11 @@ html.dark .dark\:bg-\[\#0B1120\]{background-color:var(--nz-p1-bg)!important}
       });
     }
 
-    const savedTheme = (() => { try { return localStorage.getItem('ncertzero_theme_v1'); } catch (_) { return null; } })();
-    applyTheme(savedTheme === 'dark');
+    applyTheme(window.NZTheme ? window.NZTheme.get() === 'dark' : document.documentElement.classList.contains('dark'));
+    window.addEventListener('nz-theme-change', (e) => {
+      const dark = !!(e && e.detail && e.detail.theme === 'dark');
+      if (lBtn && dBtn) { lBtn.classList.toggle('active', !dark); dBtn.classList.toggle('active', dark); }
+    });
     applyFontScale((() => { try { return localStorage.getItem('nz_scope_fs_v1'); } catch (_) { return 100; } })() || 100);
 
     gear.addEventListener('click', () => ov.classList.add('open'));
